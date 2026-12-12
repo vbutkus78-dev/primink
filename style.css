@@ -1,4 +1,4 @@
-:root{color-scheme:light dark;--sky:light-dark(#8dbbf7,#1b2c60);--petal:light-dark(#2f5fd0,#7fb0f7);--ink:light-dark(#10204a,#eaf1ff);--bg:light-dark(#fff,#0d1430);--soft:light-dark(#e6f0fe,#18234d);--rule:light-dark(#d3e1f6,#2a3767);--mute:light-dark(#4f5f86,#a9b8e0);--sun:#ffd23f;--bud:light-dark(#b8195a,#ff8fb8);--on:#10204a;
+:root{color-scheme:light dark;--sky:light-dark(#8dbbf7,#1b2c60);--petal:light-dark(#2f5fd0,#7fb0f7);--ink:light-dark(#10204a,#eaf1ff);--bg:light-dark(#fff,#0d1430);--soft:light-dark(#e6f0fe,#18234d);--rule:light-dark(#d3e1f6,#2a3767);--mute:light-dark(#4f5f86,#a9b8e0);--sun:#ffd23f;--bud:light-dark(#b8195a,#ff8fb8);--on:#10204a;--leaf:light-dark(#0f8a5f,#57cf9f);
 --disp:"Familjen Grotesk",ui-rounded,system-ui,sans-serif}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
@@ -62,6 +62,15 @@ ul.t{list-style:none;margin:0;padding:0}
 .late .open small,.open small.bad{color:var(--bud)}
 .done .open span{text-decoration:line-through;color:var(--mute);font-weight:400}
 .hr{font:600 18px var(--disp);font-variant-numeric:tabular-nums;padding-left:8px}
+.cats{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.cats button{padding:0 14px;border-radius:22px;font-weight:500;font-size:15px;box-shadow:inset 0 0 0 1.5px var(--rule)}
+.cats button[aria-pressed=true]{background:var(--soft);box-shadow:inset 0 0 0 2px var(--petal)}
+.cats [data-c=d]::before,.cats [data-c=a]::before,.cat::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;background:var(--petal)}
+.cats [data-c=a]::before,.cat.a::before{background:var(--leaf)}
+.cat{font-weight:500}
+.mark{width:18px;height:18px;border-radius:5px;border:2.5px solid var(--mute);margin-left:7px}
+.ext .open{text-decoration:none;color:inherit}.ext .open span{font-weight:400}.ext .hr{color:var(--mute)}
+#kept .setup{margin:0 0 16px}
 .empty{padding:26px 0}.empty h2{font-size:28px;margin:0 0 8px}
 .empty p{color:var(--mute);max-width:46ch}
 .setup{background:var(--soft);border-radius:20px;padding:16px 18px;margin-top:22px;display:grid;gap:10px;justify-items:start}

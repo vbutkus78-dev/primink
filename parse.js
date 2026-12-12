@@ -55,7 +55,7 @@ const UNITW = '(?:minuciu|minutes|minute|min\\.?|valandu|valandas|valandos|valan
 
 function parseOne(text, now, opt, inherit) {
   const c = new Cut(text.replace(/\s+/g, ' ').trim()), today = ymd(now);
-  let date = null, time = null, part = null, rem = null, rep = null, dur = null, exact = false;
+  let date = null, time = null, part = null, rem = null, rep = null, dur = null, exact = false, cat = null;
   const setDay = n => { date = addDays(today, n); };
   const nextDow = (w, nextWeek) => {
     const t = now.getDay();
@@ -167,14 +167,20 @@ function parseOne(text, now, opt, inherit) {
   }
   if (!date && inherit) date = inherit;
 
+  // Darbas ar asmeniniai: „darbui: …“, „asmeninis reikalas …“, „… prie darbo“
+  c.take('^[\\s,.]*(?:(?:prim\\w+|prid\\w+|irasyk)(?: man)? )?(?:darbui|darbas(?= ?[:,-])|darbo (?:reikalas|reikalai|uzduotis))', () => { cat = 'd'; })
+    || c.take('^[\\s,.]*(?:(?:prim\\w+|prid\\w+|irasyk)(?: man)? )?(?:asmeniskai|asmeninis(?: reikalas)?|asmeniniai(?: reikalai)?|asmenine(?: uzduotis)?)', () => { cat = 'a'; })
+    || c.take('(?:prid\\w+ )?(?:prie|i) (?:darbo|darbiniu)(?: uzduociu| reikalu| sarasa)?', () => { cat = 'd'; })
+    || c.take('(?:prid\\w+ )?(?:prie|i) asmenini(?:u|us)(?: uzduociu| uzduotis| reikalu| reikalus| sarasa)?', () => { cat = 'a'; });
+
   // Pavadinimas
   let t = c.o.replace(/\s+([,.!?])/g, '$1').replace(/\s+/g, ' ').trim();
   const lead = /^(?:[\s,.:;-]+|(?:prasau|labas|okei|gerai|na|tai|ir|dar|o|kad|man|as|mane|uzduotis|priminimas|ivykis|itrauk|irasyk|prid[eė]k|pridek|uzrasyk|sukurk|uzduoti|priminima|ivyki|primink|priminti|priminsi|nepamirsti|nepamirsk|neuzmirsti|neuzmirsk|nepamirsciau|neuzmirsciau|reikia|reikes|reiketu|turiu|turesiu|i kalendoriu|apie|del to)(?![a-z0-9]))\s*/;
   for (let m; (m = lead.exec(fold(t))) && m[0].length;) t = t.slice(m[0].length);
   t = t.replace(/[\s,.;:-]+$/, '').replace(/(^|\s)(?:ir|kad|o|,)$/i, '').replace(/\s*,\s*(?:,\s*)+/g, ', ').trim();
-  if (!t) return (time || date) ? { title: '', date, time, rem, rep, dur } : null;
+  if (!t) return (time || date || cat) ? { title: '', date, time, rem, rep, dur, cat } : null;
   const ev = EVENT.test(fold(t)) && !/^(nupirk|paskambin|pasiruos|parasy|uzsisak|uzregistr|suplan|organiz|sumok)/.test(fold(t));
-  return { title: t[0].toUpperCase() + t.slice(1), date, time, rep, dur: dur || (ev && time ? 60 : null), kind: ev ? 'event' : 'task',
+  return { title: t[0].toUpperCase() + t.slice(1), date, time, rep, dur: dur || (ev && time ? 60 : null), kind: ev ? 'event' : 'task', cat,
     rem: rem !== null ? rem : (ev && time ? (opt.lead ?? 30) : 0) };
 }
 
@@ -191,8 +197,8 @@ export function parse(text, now = new Date(), opt = {}) {
     if (!r) continue;
     // „Rytoj 10 val. Paskambinti Jonui“ – atskirta data priklauso gretimai užduočiai
     const prev = out[out.length - 1];
-    if (!r.title && prev && !prev.date) { const { title, kind } = prev; Object.assign(prev, r, { title, kind, rem: r.rem ?? prev.rem }); last = r.date; continue; }
-    if (prev && !prev.title) { out.pop(); if (!r.date) Object.assign(r, { date: prev.date, time: prev.time, rep: prev.rep, dur: prev.dur || r.dur }); }
+    if (!r.title && prev && !prev.date) { const { title, kind, cat } = prev; Object.assign(prev, r, { title, kind, rem: r.rem ?? prev.rem, cat: r.cat || cat }); last = r.date; continue; }
+    if (prev && !prev.title) { out.pop(); r.cat = r.cat || prev.cat; if (!r.date) Object.assign(r, { date: prev.date, time: prev.time, rep: prev.rep, dur: prev.dur || r.dur }); }
     out.push(r); last = r.date || last;
   }
   return out.filter(r => r.title);
@@ -212,4 +218,39 @@ export function nextDate(date, base, rep, after) {
     if (d > after) return d;
   }
   return d;
+}
+
+/* ---------- Bendra programėlei ir „Google“ kodui ---------- */
+const DAYS = ['sekmadienis', 'pirmadienis', 'antradienis', 'trečiadienis', 'ketvirtadienis', 'penktadienis', 'šeštadienis'];
+const MONTHS = ['sausio', 'vasario', 'kovo', 'balandžio', 'gegužės', 'birželio', 'liepos', 'rugpjūčio', 'rugsėjo', 'spalio', 'lapkričio', 'gruodžio'];
+export const longDay = (s, now = new Date()) => { const d = toDate(s); return `${DAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}${d.getFullYear() !== now.getFullYear() ? `, ${d.getFullYear()}` : ''}`; };
+export const relDay = (s, now = new Date()) => { const t = ymd(now); return s === t ? 'šiandien' : s === addDays(t, 1) ? 'rytoj' : s === addDays(t, -1) ? 'vakar' : longDay(s, now); };
+
+// Užduočiai be laiko – kada tą dieną priminti
+function atFor(date, morning, now) {
+  if (date !== ymd(now) || hm(now.getHours(), now.getMinutes()) < morning) return morning;
+  return now.getHours() >= 22 ? '23:55' : hm(now.getHours() + 1, 0);
+}
+export function setWhen(t, date, time, morning = '09:00', now = new Date()) {
+  t.date = date || null; t.time = date ? time || null : null; t.at = date && !t.time ? atFor(date, morning, now) : null; t.base = t.date; return t;
+}
+// „Atlikau paskambinti Jonui“ → „paskambinti Jonui“
+export function doneSaid(text) {
+  const m = /^(?:pažymėk|atlikta|atlikau|padariau|įvykdžiau|įvykdyta|padaryta)[\s,:]+(?:kaip |kad )?(?:atliktą |atlikta |padariau |atlikau )?(.+)/i.exec(text.trim());
+  return m ? m[1].replace(/[.!?]+$/, '') : null;
+}
+export function findTask(tasks, said) {
+  const st = s => fold(s).split(/[^a-z0-9]+/).filter(w => w.length > 2).map(w => w.slice(0, 5)), q = st(said);
+  let best = null, top = 0;
+  for (const t of tasks) if (!t.done && !t.del) {
+    const w = st(t.title), hit = q.filter(x => w.includes(x)).length / Math.max(1, q.length);
+    if (hit > top || (hit === top && hit && (t.date || '9') < (best.date || '9'))) { top = hit; best = t; }
+  }
+  return top < .5 ? null : best;
+}
+// Pažymėta atlikta: pasikartojanti užduotis persikelia į kitą kartą
+export function tickOff(t, morning = '09:00', now = new Date()) {
+  if (!t.rep) return { ...t, done: 1, doneAt: now.getTime() };
+  const today = ymd(now);
+  return { ...t, date: nextDate(t.date, t.base, t.rep, t.date > today ? t.date : today), at: t.time ? null : morning };
 }

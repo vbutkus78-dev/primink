@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#8dbbf7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1b2c60" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Neužmiršk">
+<meta name="apple-mobile-web-app-title" content="Primink">
 <meta name="referrer" content="no-referrer">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -32,10 +32,12 @@
 
 <main>
   <section id="due" hidden aria-live="assertive"></section>
+  <section id="kept" hidden></section>
   <div class="tools">
     <div class="seg" role="group" aria-label="Rodyti"><button id="vOpen" type="button" aria-pressed="true">Laukia</button><button id="vDone" type="button" aria-pressed="false">Atlikta</button></div>
     <input id="find" type="search" placeholder="Ieškoti" aria-label="Ieškoti užduočių">
   </div>
+  <div id="cats" class="cats" role="group" aria-label="Kategorija"><button type="button" data-c="">Visi</button><button type="button" data-c="d">Darbas</button><button type="button" data-c="a">Asmeniniai</button></div>
   <div id="list"></div>
 </main>
 
@@ -56,6 +58,7 @@
   <div class="two"><label>Diena<input id="eDate" type="date"></label><label>Laikas<input id="eTime" type="time"></label></div>
   <div class="two"><label>Priminti<select id="eRem"><option value="0">Tuo metu</option><option value="5">Prieš 5 min.</option><option value="15">Prieš 15 min.</option><option value="30">Prieš 30 min.</option><option value="60">Prieš 1 val.</option><option value="120">Prieš 2 val.</option><option value="1440">Prieš 1 dieną</option><option value="2880">Prieš 2 dienas</option><option value="10080">Prieš savaitę</option></select></label>
   <label>Kartoti<select id="eRep"><option value="">Nekartoti</option><option value="daily">Kasdien</option><option value="weekdays">Darbo dienomis</option><option value="weekly">Kas savaitę</option><option value="monthly">Kas mėnesį</option><option value="yearly">Kasmet</option></select></label></div>
+  <label>Kategorija<select id="eCat"><option value="">Nepriskirta</option><option value="d">Darbas</option><option value="a">Asmeniniai</option></select></label>
   <p id="eErr" class="err" hidden></p>
   <a id="eCal" target="_blank" rel="noopener">Įkelti į „Google“ kalendorių</a>
   <div class="acts"><button id="eDel" class="quiet bad" type="button">Ištrinti</button><span></span><button id="eNo" class="quiet" type="button">Atšaukti</button><button class="main" type="submit">Išsaugoti</button></div>
@@ -69,6 +72,13 @@
     <div class="row"><button id="sLink" class="main" type="button">Kopijuoti nuorodą telefonui</button><button id="sOff" class="quiet bad" type="button">Atjungti</button></div>
     <p class="note">Nuorodą atidarykite savo telefone. Joje yra jūsų raktas, todėl niekam kitam jos nesiųskite.</p>
     <p class="note" id="sVoice"></p>
+    <h3>Greitas įrašymas „iPhone“</h3>
+    <p>Pasakykite užduotį neatidarę programėlės: spartusis klavišas įrašo balsą ir parodo, ką įrašė.</p>
+    <ol>
+      <li><a href="Primink.shortcut" download>Atsisiųskite spartųjį klavišą</a> ir atidarykite jį „Shortcuts“ programoje.</li>
+      <li>Kai paklaus, įklijuokite <button id="qUrl" class="quiet line1" type="button">nuorodą</button> ir <button id="qKey" class="quiet line1" type="button">raktą</button>. Paspaudus jie nukopijuojami.</li>
+      <li>„iPhone“ nustatymuose priskirkite jį veiksmo mygtukui („Action Button“) arba bakstelėjimui į nugarėlę („Accessibility“, „Touch“, „Back Tap“).</li>
+    </ol>
   </div>
   <div id="sSetup">
     <p>Prijungiama vieną kartą kompiuteryje, trunka apie 5 minutes. Viskas lieka jūsų „Google“ paskyroje.</p>
@@ -77,15 +87,18 @@
       <li>Kairėje prie „Services“ paspauskite +, pasirinkite „Google Calendar API“ ir „Add“.</li>
       <li>Viršuje pasirinkite funkciją <b>paruosti</b> ir paspauskite „Run“. „Google“ įspės, kad programėlė nepatikrinta, nes tai jūsų pačių kodas: „Advanced“, tada „Go to…“ ir „Allow“. Apačioje pamatysite raktą.</li>
       <li>Paspauskite „Deploy“, „New deployment“, pasirinkite „Web app“. „Who has access“ nustatykite „Anyone“. Be rakto niekas prie jūsų užduočių neprieis.</li>
+      <li>Kairėje atidarykite „Triggers“, paspauskite „Add Trigger“, pasirinkite funkciją <b>kasKetvirti</b>, „Time-driven“, „Minutes timer“, „Every 15 minutes“. Jis siunčia ryto apžvalgą ir pakartotinius priminimus.</li>
       <li>Įklijuokite gautą nuorodą ir raktą čia.</li>
     </ol>
     <form id="sForm"><label>Nuoroda<input id="sUrl" inputmode="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec"></label><label>Raktas<input id="sKey" autocomplete="off"></label><p id="sErr" class="err" hidden></p><button class="main" type="submit">Prijungti</button></form>
   </div>
   <h3>Priminimai</h3>
   <div class="two"><label>Užduotis be laiko priminti<input id="sDay" type="time" required></label><label>Apie susitikimus priminti<select id="sLead"><option value="0">Tuo metu</option><option value="10">Prieš 10 min.</option><option value="15">Prieš 15 min.</option><option value="30">Prieš 30 min.</option><option value="60">Prieš 1 val.</option><option value="120">Prieš 2 val.</option></select></label></div>
+  <div class="two"><label>Jei neatlikta, priminti dar kartą<select id="sVel"><option value="0">Nepriminti</option><option value="30">Po 30 min.</option><option value="60">Po 1 val.</option><option value="120">Po 2 val.</option><option value="180">Po 3 val.</option></select></label><label>Ryto apžvalga<select id="sRytas"><option value="">Išjungta</option><option>06:00</option><option>06:30</option><option>07:00</option><option>07:30</option><option>08:00</option><option>08:30</option><option>09:00</option></select></label></div>
+  <p class="note" id="sTimer"></p>
   <div class="row"><button id="sNotif" class="quiet" type="button">Leisti pranešimus</button></div>
   <h3>Ką galima sakyti</h3>
-  <ul class="say"><li>Rytoj penktą valandą paskambinti Jonui</li><li>Penktadienį 10 val. posėdis, primink prieš valandą</li><li>Kiekvieno mėnesio 15 dieną sumokėti nuomą</li><li>Po dviejų valandų išjungti orkaitę</li><li>Nupirkti pieno ir dar paimti siuntą</li><li>Atlikau paskambinti Jonui</li></ul>
+  <ul class="say"><li>Rytoj penktą valandą paskambinti Jonui</li><li>Penktadienį 10 val. posėdis, primink prieš valandą</li><li>Kiekvieno mėnesio 15 dieną sumokėti nuomą</li><li>Po dviejų valandų išjungti orkaitę</li><li>Nupirkti pieno ir dar paimti siuntą</li><li>Darbui: pirmadienį paruošti ataskaitą</li><li>Asmeninis reikalas, rytoj pasiimti siuntą</li><li>Atlikau paskambinti Jonui</li></ul>
 </div></dialog>
 
 <dialog id="ask" aria-labelledby="aHead"><form method="dialog"><h2 id="aHead"></h2><p id="aText"></p><div class="acts"><span></span><button class="quiet" value="no">Ne</button><button class="main" value="yes" id="aYes"></button></div></form></dialog>
