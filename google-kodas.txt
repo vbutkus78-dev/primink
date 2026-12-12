@@ -1,0 +1,121 @@
+/**
+ * Primink – jūsų asmeninis tarpininkas „Google“ paskyroje.
+ * Saugo užduotis, kelia jas į jūsų kalendorių ir sinchronizuoja įrenginius.
+ *
+ * 1. Kairėje prie „Services“ paspauskite +, pasirinkite „Google Calendar API“ ir „Add“.
+ * 2. Viršuje pasirinkite funkciją „paruosti“ ir paspauskite „Run“. Leiskite prieigą.
+ *    Apačioje pasirodys jūsų raktas.
+ * 3. „Deploy“ → „New deployment“ → „Web app“: Execute as – „Me“, Who has access – „Anyone“.
+ * 4. Gautą nuorodą ir raktą įklijuokite programėlės nustatymuose.
+ */
+
+function paruosti() {
+  if (typeof Calendar === 'undefined') throw new Error('Pirmiausia prie „Services“ pridėkite „Google Calendar API“.');
+  Calendar.Events.list('primary', { maxResults: 1 });
+  var p = PropertiesService.getScriptProperties();
+  if (!p.getProperty('raktas')) p.setProperty('raktas', (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ''));
+  console.log('JŪSŲ RAKTAS: ' + p.getProperty('raktas'));
+}
+
+function doGet() {
+  return ContentService.createTextOutput('Primink veikia.');
+}
+
+function doPost(e) {
+  var out;
+  try {
+    var q = JSON.parse(e.postData.contents), key = PropertiesService.getScriptProperties().getProperty('raktas');
+    if (!key || q.key !== key) out = { err: 'raktas' };
+    else if (q.op === 'sync') out = sinchronizuoti(q.tasks || [], q.tz);
+    else if (q.op === 'stt') out = { text: atpazinti(q.audio) };
+    else out = { err: 'nežinomas veiksmas' };
+  } catch (x) {
+    out = { err: String(x && x.message || x) };
+  }
+  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function sinchronizuoti(incoming, tz) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(25000);
+  try {
+    var props = PropertiesService.getScriptProperties(), raw = props.getProperties(), all = {}, now = Date.now(), DAY = 864e5;
+    Object.keys(raw).forEach(function (k) { if (k.indexOf('t_') === 0) all[k.slice(2)] = JSON.parse(raw[k]); });
+    var todo = {};
+    incoming.slice(0, 200).forEach(function (t) {
+      if (!/^[0-9a-v]{8,40}$/.test(t.id)) return;
+      var old = all[t.id];
+      if (old && old.upd >= t.upd) return;
+      t.sig = old ? old.sig : '';
+      t.title = String(t.title || '').slice(0, 300);
+      all[t.id] = t;
+      todo[t.id] = 1;
+    });
+    // Pakartojame tuos, kurių kalendorius anksčiau nepriėmė
+    var retry = Object.keys(all).filter(function (id) { return all[id].ce && !todo[id]; }).slice(0, 5);
+    Object.keys(todo).concat(retry).forEach(function (id) {
+      var t = all[id];
+      try { iKalendoriu(t, tz || 'Europe/Vilnius'); delete t.ce; } catch (x) { t.ce = String(x && x.message || x).slice(0, 200); }
+      props.setProperty('t_' + id, JSON.stringify(t));
+    });
+    var list = [];
+    Object.keys(all).forEach(function (id) {
+      var t = all[id];
+      if ((t.del && now - t.upd > 30 * DAY) || (t.done && now - t.upd > 90 * DAY)) { props.deleteProperty('t_' + id); return; }
+      var c = JSON.parse(JSON.stringify(t)); delete c.sig; list.push(c);
+    });
+    return { ok: 1, tasks: list, stt: !!raw.GEMINI };
+  } finally { lock.releaseLock(); }
+}
+
+function iKalendoriu(t, tz) {
+  var id = 'neu' + t.id, time = t.time || t.at, day = t.base || t.date, want = !t.del && day && time;
+  var sig = want ? JSON.stringify([t.title, day, time, t.dur, t.rem, t.rep, !!t.done, tz]) : '';
+  if (sig === (t.sig || '')) return;
+  if (!want) {
+    try { Calendar.Events.remove('primary', id); } catch (x) { if (!/not found|deleted|404|410/i.test(x.message)) throw x; }
+    t.sig = ''; return;
+  }
+  var a = new Date(day + 'T' + time + ':00Z'), b = new Date(a.getTime() + (t.dur || 15) * 6e4);
+  var rems = t.done ? [] : (t.rem > 0 ? [Math.min(t.rem, 40320), 0] : [0]);
+  var ev = {
+    id: id, status: 'confirmed', summary: (t.done ? '✓ ' : '') + t.title, description: 'Įrašyta programėle „Primink“',
+    start: { dateTime: a.toISOString().slice(0, 19), timeZone: tz }, end: { dateTime: b.toISOString().slice(0, 19), timeZone: tz },
+    transparency: t.kind === 'event' ? 'opaque' : 'transparent',
+    reminders: { useDefault: false, overrides: rems.map(function (m) { return { method: 'popup', minutes: m }; }) }
+  };
+  var R = { daily: 'DAILY', weekdays: 'WEEKLY;BYDAY=MO,TU,WE,TH,FR', weekly: 'WEEKLY', monthly: 'MONTHLY', yearly: 'YEARLY' }[t.rep];
+  if (R) ev.recurrence = ['RRULE:FREQ=' + R];
+  try { Calendar.Events.update(ev, 'primary', id); }
+  catch (x) { if (!/not found|404/i.test(x.message)) throw x; Calendar.Events.insert(ev, 'primary'); }
+  t.sig = sig;
+}
+
+/**
+ * Nebūtina: balsas „iPhone“ telefone. „Project Settings“ → „Script Properties“ pridėkite
+ * savybę GEMINI su raktu iš aistudio.google.com. Įrašas siunčiamas tik į „Google Gemini“.
+ */
+function atpazinti(audio) {
+  var key = PropertiesService.getScriptProperties().getProperty('GEMINI');
+  if (!key) throw new Error('Nepridėtas GEMINI raktas.');
+  var base = 'https://generativelanguage.googleapis.com/v1beta/', opt = { headers: { 'x-goog-api-key': key }, muteHttpExceptions: true };
+  var body = { contents: [{ parts: [
+    { text: 'Pažodžiui užrašyk lietuviškai, kas pasakyta įraše. Grąžink tik tekstą, be paaiškinimų. Jei kalbos nėra, negrąžink nieko.' },
+    { inline_data: { mime_type: 'audio/wav', data: audio } }] }], generationConfig: { temperature: 0 } };
+  function call(model) {
+    return UrlFetchApp.fetch(base + model + ':generateContent', { method: 'post', contentType: 'application/json', payload: JSON.stringify(body), headers: opt.headers, muteHttpExceptions: true });
+  }
+  var r = call('models/gemini-flash-latest');
+  if (r.getResponseCode() === 404) {
+    var models = JSON.parse(UrlFetchApp.fetch(base + 'models?pageSize=200', opt).getContentText()).models || [];
+    var names = models.filter(function (m) {
+      return /^models\/gemini-[\d.]+-flash$/.test(m.name) && (m.supportedGenerationMethods || []).indexOf('generateContent') >= 0;
+    }).map(function (m) { return m.name; }).sort();
+    if (!names.length) throw new Error('Nerastas tinkamas „Gemini“ modelis.');
+    r = call(names[names.length - 1]);
+  }
+  var d = JSON.parse(r.getContentText());
+  if (d.error) throw new Error('Gemini: ' + d.error.message);
+  var parts = (((d.candidates || [])[0] || {}).content || {}).parts || [];
+  return parts.filter(function (p) { return !p.thought; }).map(function (p) { return p.text || ''; }).join('').trim();
+}
