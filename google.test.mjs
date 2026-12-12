@@ -28,4 +28,14 @@ down = true; r = post({ op: 'sync', tasks: [T({ id: 'klaida1234' })] }); assert.
 down = false; r = post({ op: 'sync', tasks: [] }); assert.equal(r.tasks.find(x => x.id === 'klaida1234').ce, undefined); assert.ok(E.neuklaida1234);
 post({ op: 'sync', tasks: [T({ id: 'bedatos123', date: null, base: null, time: null })] }); assert.equal(E.neubedatos123, undefined);
 assert.match(post({ op: 'stt', audio: '' }).err, /GEMINI/);
+// Balsas: užimtą modelį keičia kitu
+P.GEMINI = 'x'; let tried = [], plan = {};
+const resp = (c, o) => ({ getResponseCode: () => c, getContentText: () => JSON.stringify(o) }), busy = [503, { error: { message: 'high demand' } }], good = [200, { candidates: [{ content: { parts: [{ text: 'mintis', thought: true }, { text: ' Labas \n' }] } }] }];
+ctx.UrlFetchApp = { fetch: u => { if (u.includes('pageSize')) return resp(200, { models: ['3.6-flash', '3.10-flash-lite', '3.8-flash', '3.8-flash-tts'].map(n => ({ name: 'models/gemini-' + n, supportedGenerationMethods: ['generateContent'] })) }); const m = /gemini-(.+):/.exec(u)[1]; tried.push(m); return resp(...(plan[m] || busy)); } };
+const stt = p => { tried = []; plan = p; return post({ op: 'stt', audio: 'AA' }); };
+assert.equal(stt({ 'flash-lite-latest': good }).text, 'Labas'); assert.deepEqual(tried, ['flash-lite-latest']);
+assert.equal(stt({ 'flash-latest': good }).text, 'Labas'); assert.deepEqual(tried, ['flash-lite-latest', 'flash-latest']);
+assert.equal(stt({ '3.6-flash': good }).text, 'Labas'); assert.ok(!tried.includes('3.8-flash-tts'));
+assert.match(stt({}).err, /perkrautas/); assert.equal(tried.length, 5);
+assert.match(stt({ 'flash-lite-latest': [400, { error: { message: 'API key not valid' } }] }).err, /not valid/); assert.equal(tried.length, 1);
 console.log('„Google“ kodo testai gerai');

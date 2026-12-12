@@ -105,17 +105,23 @@ function atpazinti(audio) {
   function call(model) {
     return UrlFetchApp.fetch(base + model + ':generateContent', { method: 'post', contentType: 'application/json', payload: JSON.stringify(body), headers: opt.headers, muteHttpExceptions: true });
   }
-  var r = call('models/gemini-flash-latest');
-  if (r.getResponseCode() === 404) {
-    var models = JSON.parse(UrlFetchApp.fetch(base + 'models?pageSize=200', opt).getContentText()).models || [];
-    var names = models.filter(function (m) {
-      return /^models\/gemini-[\d.]+-flash$/.test(m.name) && (m.supportedGenerationMethods || []).indexOf('generateContent') >= 0;
-    }).map(function (m) { return m.name; }).sort();
-    if (!names.length) throw new Error('Nerastas tinkamas „Gemini“ modelis.');
-    r = call(names[names.length - 1]);
+  // Pirma greitasis modelis, o jei jis užimtas ar nerastas – kiti
+  var queue = ['models/gemini-flash-lite-latest', 'models/gemini-flash-latest'], listed = false, d = null;
+  for (var n = 0; n < 5 && !d; n++) {
+    if (!queue.length && !listed) { listed = true; queue = kitiModeliai(base, opt); }
+    if (!queue.length) break;
+    var r = call(queue.shift()), code = r.getResponseCode(), x = {};
+    try { x = JSON.parse(r.getContentText()); } catch (e) {}
+    if (code === 200) d = x;
+    else if ([404, 429, 500, 502, 503, 504].indexOf(code) < 0) throw new Error('Gemini: ' + ((x.error || {}).message || code));
   }
-  var d = JSON.parse(r.getContentText());
-  if (d.error) throw new Error('Gemini: ' + d.error.message);
+  if (!d) throw new Error('Balso atpažinimas dabar perkrautas. Pabandykite po minutės.');
   var parts = (((d.candidates || [])[0] || {}).content || {}).parts || [];
   return parts.filter(function (p) { return !p.thought; }).map(function (p) { return p.text || ''; }).join('').trim();
+}
+function kitiModeliai(base, opt) {
+  var models = JSON.parse(UrlFetchApp.fetch(base + 'models?pageSize=200', opt).getContentText()).models || [];
+  return models.filter(function (m) {
+    return /^models\/gemini-[\d.]+-flash(-lite)?$/.test(m.name) && (m.supportedGenerationMethods || []).indexOf('generateContent') >= 0;
+  }).map(function (m) { return m.name; }).sort(function (a, b) { return parseFloat(b.slice(14)) - parseFloat(a.slice(14)); });
 }

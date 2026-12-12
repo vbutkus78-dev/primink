@@ -34,6 +34,8 @@ const T = [
  ['po pietų 3 valandą rytoj interviu', 'Interviu|2026-12-13|15:00|30'],
  ['15 valandą 30 minučių rytoj pasiimti siuntą', 'Pasiimti siuntą|2026-12-13|15:30'],
  ['šeštadienį pirtis', 'Pirtis|2026-12-19|'],
+ ['penktadienį 10:00 posėdis. Primink prieš valandą', 'Posėdis|2026-12-18|10:00|60'],
+ ['Rytoj penkta valanda paskambinti Jonui.', 'Paskambinti Jonui|2026-12-13|17:00'],
  ['savaitgalį sutvarkyti garažą', 'Sutvarkyti garažą|2026-12-12|'],
  ['2026-12-31 23:00 fejerverkai', 'Fejerverkai|2026-12-31|23:00'],
  ['nupirkti 3 kg bulvių rytoj', 'Nupirkti 3 kg bulvių|2026-12-13|'],

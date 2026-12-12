@@ -179,7 +179,8 @@ function parseOne(text, now, opt, inherit) {
 }
 
 export function parse(text, now = new Date(), opt = {}) {
-  const src = String(text).replace(/\b(val|min|d|sav|m|men|pvz|g|nr|kab)\.(?=\s|$)/gi, '$1').replace(/\r/g, '');
+  const src = String(text).replace(/\b(val|min|d|sav|m|men|pvz|g|nr|kab)\.(?=\s|$)/gi, '$1').replace(/\r/g, '')
+    .replace(/[.!?]\s+(?=(?:ir )?(?:primink|priminti|priminimas)(?: man)? prieš\s)/gi, ', '); // „Posėdis. Primink prieš valandą“ – viena užduotis
   const bits = src.split(/(\s*(?:[;\n]+|[.!?]+(?=\s|$)|,?\s+(?:ir|o) dar(?=\s)|,?\s+(?:ir )?taip pat(?=\s)|,?\s+ir (?=primink\s))\s*)/i);
   const out = [];
   let last = null;
