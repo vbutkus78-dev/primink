@@ -30,6 +30,7 @@ function doPost(e) {
     if (q.op === 'balsas') return ContentService.createTextOutput(!key || q.key !== key ? 'Raktas netinka.' : greitasIrasas(q));
     if (!key || q.key !== key) out = { err: 'raktas' };
     else if (q.op === 'sync') out = sinchronizuoti(q.tasks || [], q.tz, q);
+    else if (q.op === 'darbas') out = darboKalendoriai(q);
     else if (q.op === 'stt') out = { text: atpazinti(q.audio) };
     else out = { err: 'nežinomas veiksmas' };
   } catch (x) {
@@ -42,6 +43,7 @@ function doPost(e) {
 // Kas 15 min. paleidžia „Google“ laikmatis
 function kasKetvirti() {
   var p = PropertiesService.getScriptProperties();
+  try { darboKvietimai(); } catch (x) { console.log('Darbo kalendoriai: ' + x); }
   sinchronizuoti([], p.getProperty('tz'), { kal: 1 });
   p.setProperty('laikmatis', String(Date.now()));
 }
@@ -77,6 +79,7 @@ function sinchronizuoti(incoming, tz, q) {
       if (old && old.upd >= t.upd) return;
       t.sig = old ? old.sig : '';
       if (old && old.vsig) t.vsig = old.vsig; else delete t.vsig;
+      if (!(q && q.sava)) { if (old && old.isig) t.isig = old.isig; else delete t.isig; }
       t.title = String(t.title || '').slice(0, 300);
       all[t.id] = t;
       todo[t.id] = 1;
@@ -99,10 +102,10 @@ function sinchronizuoti(incoming, tz, q) {
     var list = [];
     Object.keys(all).forEach(function (id) {
       var t = all[id];
-      if ((t.del && now - t.upd > 30 * DIENA) || (t.done && now - t.upd > 90 * DIENA)) { props.deleteProperty('t_' + id); return; }
-      var c = JSON.parse(JSON.stringify(t)); delete c.sig; delete c.vsig; list.push(c);
+      if ((t.del && now - t.upd > 30 * DIENA && !(t.src && t.date >= laikas(now, tz, 'yyyy-MM-dd'))) || (t.done && now - t.upd > 90 * DIENA)) { props.deleteProperty('t_' + id); return; }
+      var c = JSON.parse(JSON.stringify(t)); delete c.sig; delete c.vsig; delete c.isig; list.push(c);
     });
-    var out = { ok: 1, tasks: list, stt: !!raw.GEMINI, nust: nust, laikmatis: +raw.laikmatis || 0 };
+    var out = { ok: 1, tasks: list, stt: !!raw.GEMINI, nust: nust, laikmatis: +raw.laikmatis || 0, darbas: darboSarasas(props) };
     if (kal) out.kal = kal;
     return out;
   } finally { lock.releaseLock(); }
@@ -110,11 +113,13 @@ function sinchronizuoti(incoming, tz, q) {
 
 function iKalendoriu(t, tz) {
   var id = 'neu' + t.id, time = t.time || t.at, day = t.base || t.date, want = !t.del && day && time;
-  var sig = want ? JSON.stringify([t.title, day, time, t.dur, t.rem, t.rep, !!t.done, tz, t.cat || '']) : '';
+  var sig = want ? JSON.stringify([t.title, day, time, t.dur, t.rem, t.rep, !!t.done, tz, t.cat || ''].concat(t.loc || t.url ? [t.loc || '', t.url || ''] : [])) : '';
   if (sig === (t.sig || '')) return;
   if (!want) { istrinti(id); t.sig = ''; return; }
   var ev = ivykis(id, (t.done ? '✓ ' : '') + t.title, day, time, t.dur, tz, t.done ? [] : t.rem > 0 ? [Math.min(t.rem, 40320), 0] : [0]);
   if (t.kind === 'event') ev.transparency = 'opaque';
+  if (t.loc || t.url) ev.location = t.loc || t.url;
+  if (t.url) ev.description = 'Prisijungti: ' + t.url + '\n\n' + ev.description;
   if (t.cat) ev.colorId = t.cat === 'd' ? '9' : '10';
   var R = { daily: 'DAILY', weekdays: 'WEEKLY;BYDAY=MO,TU,WE,TH,FR', weekly: 'WEEKLY', monthly: 'MONTHLY', yearly: 'YEARLY' }[t.rep];
   if (R) ev.recurrence = ['RRULE:FREQ=' + R];
@@ -160,7 +165,7 @@ function isKalendoriaus(all, props, tz, now) {
         else if (time !== last[2]) { t.time = time; t.at = null; }
         if (!allDay && dur !== durWas) t.dur = dur;
         t.upd = upd;
-        t.sig = allDay ? 'visa diena' : JSON.stringify([t.title, t.base || t.date, t.time || t.at, t.dur, last[4], last[5], last[6], last[7], last[8] || '']);
+        t.sig = allDay ? 'visa diena' : JSON.stringify([t.title, t.base || t.date, t.time || t.at, t.dur, last[4], last[5], last[6], last[7], last[8] || ''].concat(last.slice(9)));
         changed.push(t.id);
       });
       token = r.nextPageToken || '';

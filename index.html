@@ -15,7 +15,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600;700&family=Figtree:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <header>
@@ -72,6 +72,18 @@
     <div class="row"><button id="sLink" class="main" type="button">Kopijuoti nuorodą telefonui</button><button id="sOff" class="quiet bad" type="button">Atjungti</button></div>
     <p class="note">Nuorodą atidarykite savo telefone. Joje yra jūsų raktas, todėl niekam kitam jos nesiųskite.</p>
     <p class="note" id="sVoice"></p>
+    <h3>Susirinkimai iš darbo pašto</h3>
+    <p>Prijunkite „Outlook“ kalendorių, ir jame esantys susirinkimai patys atsiras sąraše bei primins apie save.</p>
+    <ul id="wList"></ul>
+    <details id="wHow"><summary>Kur rasti nuorodą</summary>
+    <ol>
+      <li>Kompiuteryje atidarykite <a href="https://outlook.office.com/calendar/" target="_blank" rel="noopener">„Outlook“ kalendorių</a> su ta darbo paskyra.</li>
+      <li>Krumpliaratis viršuje, tada „Calendar“ ir „Shared calendars“.</li>
+      <li>Ties „Publish a calendar“ pasirinkite kalendorių ir „Can view all details“, paspauskite „Publish“.</li>
+      <li>Nukopijuokite ICS nuorodą ir įklijuokite čia.</li>
+    </ol>
+    <p class="note">Kas turi šią nuorodą, gali matyti visą tą kalendorių, todėl niekam jos nesiųskite. Jei „Publish a calendar“ nėra, tai išjungė jūsų organizacijos administratorius.</p></details>
+    <form id="wForm"><label>„Outlook“ ICS nuoroda<input id="wUrl" inputmode="url" autocomplete="off" placeholder="https://outlook.office365.com/…/calendar.ics"></label><p id="wErr" class="err" hidden></p><button class="quiet" type="submit">Prijungti kalendorių</button></form>
     <h3>Greitas įrašymas „iPhone“</h3>
     <p>Pasakykite užduotį neatidarę programėlės: spartusis klavišas įrašo balsą ir parodo, ką įrašė.</p>
     <ol>
@@ -102,6 +114,6 @@
 </div></dialog>
 
 <dialog id="ask" aria-labelledby="aHead"><form method="dialog"><h2 id="aHead"></h2><p id="aText"></p><div class="acts"><span></span><button class="quiet" value="no">Ne</button><button class="main" value="yes" id="aYes"></button></div></form></dialog>
-<script type="module" src="app.js?v=4"></script>
+<script type="module" src="app.js?v=5"></script>
 </body>
 </html>

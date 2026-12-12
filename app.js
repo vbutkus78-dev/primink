@@ -1,4 +1,4 @@
-import { parse, nextDate, ymd, toDate, addDays, fold, longDay, relDay, setWhen as when, doneSaid, findTask, tickOff } from './parse.js?v=4';
+import { parse, nextDate, ymd, toDate, addDays, fold, longDay, relDay, setWhen as when, doneSaid, findTask, tickOff } from './parse.js?v=5';
 
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids.filter(k => k != null)); return n; };
@@ -96,12 +96,18 @@ function row(t, showDay) {
   const tick = el('button', { type: 'button', className: 'tick' }, check());
   tick.setAttribute('role', 'checkbox'); tick.setAttribute('aria-checked', !!t.done); tick.setAttribute('aria-label', `Atlikta: ${t.title}`); tick.dataset.k = 't' + t.id;
   tick.onclick = () => toggle(t.id);
-  const bits = [showDay && t.date && cap(relDay(t.date)), !t.time && t.at && !t.done && t.date >= today() && `primins ${t.at}`, t.date && !t.done && remText(t.rem), REP[t.rep]].filter(Boolean), sub = cap(bits.join(' · ') || ' ').trim();
+  const bits = [showDay && t.date && cap(relDay(t.date)), !t.time && t.at && !t.done && t.date >= today() && `primins ${t.at}`, t.date && !t.done && remText(t.rem), REP[t.rep], t.loc].filter(Boolean), sub = cap(bits.join(' · ') || ' ').trim();
   const open = el('button', { type: 'button', className: 'open' }, el('span', { textContent: t.title }), sub || t.cat ? el('small', {}, t.cat ? el('b', { className: 'cat ' + t.cat, textContent: CAT[t.cat] }) : null, t.cat && sub ? ' · ' + sub : sub) : null,
     t.ce ? el('small', { className: 'bad', textContent: 'Kalendorius nepriėmė: ' + t.ce }) : null);
   open.dataset.k = 'o' + t.id; open.onclick = () => openEdit(t.id);
   const li = el('li', { className: (t.done ? 'done ' : '') + (fresh.has(t.id) ? 'new' : '') }, tick, open, t.time ? el('span', { className: 'hr', textContent: t.time }) : null);
+  const j = joinLink(t); if (j && !t.done) li.append(j);
   return li;
+}
+// Nuotolinio susirinkimo nuoroda (jau patikrinta „Google“ kode)
+function joinLink(t) {
+  if (!isWeb(t.url)) return null;
+  const a = el('a', { className: 'join', textContent: 'Prisijungti', href: t.url, target: '_blank', rel: 'noopener' }); a.setAttribute('aria-label', `Prisijungti: ${t.title}`); return a;
 }
 const isWeb = u => /^https:\/\//.test(u || '');
 function extRow(x) {
@@ -190,7 +196,7 @@ function renderDue() {
   n.dataset.id = sig;
   const B = (l, c, f) => { const b = el('button', { type: 'button', className: c, textContent: l }); b.onclick = f; return b; };
   n.replaceChildren(el('p', { textContent: t.time ? `Laikas, ${t.time}` : 'Šiandien' }), el('h2', { textContent: t.title }),
-    el('div', { className: 'row' }, B('Atlikta', 'main', () => toggle(t.id)), B('Po valandos', 'quiet', () => postpone(t.id, 'hour')), B('Rytoj', 'quiet', () => postpone(t.id, 'day')), B('Slėpti', 'quiet', () => { seen[dueKey(t, 'd')] = now; save('nz.seen', seen); renderDue(); })));
+    el('div', { className: 'row' }, joinLink(t), B('Atlikta', 'main', () => toggle(t.id)), B('Po valandos', 'quiet', () => postpone(t.id, 'hour')), B('Rytoj', 'quiet', () => postpone(t.id, 'day')), B('Slėpti', 'quiet', () => { seen[dueKey(t, 'd')] = now; save('nz.seen', seen); renderDue(); })));
   n.hidden = false;
 }
 async function notify(title, body, tag) {
@@ -233,7 +239,7 @@ async function doSync() {
     let diff = JSON.stringify(next) !== JSON.stringify(tasks);
     if (r.kal) { diff ||= JSON.stringify(r.kal) !== JSON.stringify(kal.x); kal = { at: Date.now(), x: r.kal }; save('nz.kal', kal); }
     if (r.nust && (r.nust.upd || 0) > (cfg.nupd || 0)) { const { day, lead, rytas, vel, upd } = r.nust; Object.assign(cfg, { day, lead, rytas, vel, nupd: upd }); }
-    cfg.timer = r.laikmatis;
+    cfg.timer = r.laikmatis; cfg.darbas = r.darbas; renderWork();
     tasks = next; cfg.stt = r.stt; save('nz.tasks', tasks); save('nz.cfg', cfg);
     const bad = tasks.find(t => t.ce && !t.del), was = sync.state;
     sync = bad ? { state: 'err', msg: bad.ce } : { state: 'ok', msg: 'Viskas įkelta į „Google“ kalendorių' };
@@ -383,7 +389,28 @@ $('edit').querySelector('form').onsubmit = e => {
 $('eDel').onclick = () => { $('edit').close(); remove(editing); };
 $('eNo').onclick = () => $('edit').close();
 
+function renderWork() {
+  const w = cfg.darbas || [];
+  $('wList').replaceChildren(...w.map(x => {
+    const b = el('button', { type: 'button', className: 'quiet line1 bad', textContent: 'Atjungti' }); b.setAttribute('aria-label', `Atjungti ${x.v}`);
+    b.onclick = async () => { if (!await ask(`Atjungti ${x.v}?`, 'Būsimi šio kalendoriaus susirinkimai dings iš „Primink“. „Outlook“ jie liks.', 'Atjungti')) return; b.disabled = true; try { await work({ del: x.id }); } catch (e) { b.disabled = false; toast(e.message); } };
+    return el('li', {}, el('span', {}, el('b', { textContent: x.v }), el('small', { className: x.e ? 'bad' : '', textContent: x.e || (x.n ? `${x.n} ${plural(x.n, 'susirinkimas', 'susirinkimai', 'susirinkimų')} per 30 dienų` : 'Artimiausių 30 dienų susirinkimų nėra') })), b);
+  }));
+  $('wList').hidden = !w.length; if (!$('set').open) $('wHow').open = !w.length;
+}
+async function work(o) {
+  let r; try { r = await call('darbas', o, cfg, 120000); } catch (e) { throw new Error(e.hard ? e.message : 'Nepavyko pasiekti „Google“. Pabandykite dar kartą.'); }
+  cfg.darbas = r.darbas; save('nz.cfg', cfg); renderWork(); kal.at = 0; queueSync(0);
+}
+$('wForm').onsubmit = async e => {
+  e.preventDefault(); const add = $('wUrl').value.trim(), er = $('wErr'), b = $('wForm').querySelector('button'); er.hidden = true;
+  if (!add) return;
+  b.disabled = true; b.textContent = 'Tikrinu…';
+  try { await work({ add }); $('wUrl').value = ''; $('wHow').open = false; } catch (x) { er.textContent = x.message; er.hidden = false; }
+  b.disabled = false; b.textContent = 'Prijungti kalendorių';
+};
 function openSettings() {
+  renderWork(); $('wErr').hidden = true;
   const on = !!cfg.url; $('sOn').hidden = !on; $('sSetup').hidden = on; $('sErr').hidden = true; $('sDay').value = cfg.day; $('sLead').value = cfg.lead; $('sVel').value = cfg.vel; $('sRytas').value = cfg.rytas;
   $('sTimer').textContent = !on ? 'Pakartotiniai priminimai ir ryto apžvalga veikia prijungus „Google“ kalendorių.' : Date.now() - (cfg.timer || 0) < 72e5 ? 'Ryto apžvalga rodo dienos planą ir neatliktas užduotis. Ją gausite kaip „Google“ kalendoriaus priminimą.' : 'Laikmatis „Google“ kode neveikia, todėl pakartotinių priminimų ir ryto apžvalgos nebus. „Apps Script“ lange patikrinkite „Triggers“.';
   $('qUrl').textContent = 'nuorodą'; $('qKey').textContent = 'raktą';
@@ -413,7 +440,7 @@ $('sForm').onsubmit = async e => {
   b.disabled = false; b.textContent = 'Prijungti';
 };
 $('sLink').onclick = async () => { try { await navigator.clipboard.writeText(`${location.origin}${location.pathname}#rysys=${btoa(JSON.stringify([cfg.url, cfg.key]))}`); $('sLink').textContent = 'Nukopijuota'; } catch { $('sLink').textContent = 'Nepavyko nukopijuoti'; } };
-$('sOff').onclick = async () => { $('set').close(); if (!await ask('Atjungti kalendorių?', 'Užduotys liks šiame įrenginyje ir kalendoriuje, bet pakeitimai nebesisinchronizuos.', 'Atjungti')) return; delete cfg.url; delete cfg.key; delete cfg.stt; kal = { at: 0, x: [] }; save('nz.kal', kal); save('nz.cfg', cfg); sync = { state: 'off', msg: '' }; render(); };
+$('sOff').onclick = async () => { $('set').close(); if (!await ask('Atjungti kalendorių?', 'Užduotys liks šiame įrenginyje ir kalendoriuje, bet pakeitimai nebesisinchronizuos.', 'Atjungti')) return; delete cfg.url; delete cfg.key; delete cfg.stt; delete cfg.darbas; kal = { at: 0, x: [] }; save('nz.kal', kal); save('nz.cfg', cfg); sync = { state: 'off', msg: '' }; render(); };
 
 $('vOpen').onclick = () => { view = 'open'; render(); }; $('vDone').onclick = () => { view = 'done'; render(); };
 $('find').oninput = render;

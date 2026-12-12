@@ -1,21 +1,21 @@
 // Paleidžia google-kodas.txt su netikromis „Google“ paslaugomis
-import { readFileSync } from 'node:fs'; import vm from 'node:vm'; import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs'; import vm from 'node:vm'; import assert from 'node:assert/strict'; import { createHash } from 'node:crypto';
 const P = {}, E = {}; let down = false, writes = 0;
 const nf = () => { throw new Error('API call failed: Not Found'); };
 process.env.TZ = 'America/New_York'; // serverio laiko juosta tyčia kita
 let clock = Date.parse('2026-12-14T08:00:00Z'); // pirmadienis, 10:00 Vilniuje
 class FD extends Date { constructor(...a) { a.length ? super(...a) : super(clock); } static now() { return clock; } }
-const VNO = ms => Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Vilnius', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(+ms)).map(p => [p.type, p.value]));
+const VNO = (ms, tz = 'Europe/Vilnius') => Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(+ms)).map(p => [p.type, p.value]));
 const fmt = (d, tz, f) => { const p = VNO(d); return { 'yyyy-MM-dd': `${p.year}-${p.month}-${p.day}`, 'HH:mm': `${p.hour}:${p.minute}`, H: String(+p.hour), 'yyyy,M,d,H,m': [p.year, +p.month, +p.day, +p.hour, +p.minute].join() }[f] ?? assert.fail('formatas ' + f); };
-const off = ms => { const p = VNO(ms); return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - Math.floor(ms / 6e4) * 6e4; };
-const pd = s => { const u = Date.parse(s.replace(' ', 'T') + ':00Z'); assert.ok(u, 'data ' + s); return new Date(u - off(u - 72e5)); };
+const off = (ms, tz) => { const p = VNO(ms, tz); return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - Math.floor(ms / 6e4) * 6e4; };
+const pd = (s, tz = 'Europe/Vilnius') => { const u = Date.parse(s.replace(' ', 'T') + ':00Z'); assert.ok(u, 'data ' + s); return new Date(u - off(u - off(u, tz), tz)); };
 const ISO = ms => { const p = VNO(ms); return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:00+02:00`; };
 const stamp = e => ({ ...e, updated: new Date(clock).toISOString() });
 let others = [], logs = [];
 const full = e => !e.start?.dateTime || /[+Z]/.test(e.start.dateTime) ? e : { ...e, start: { dateTime: e.start.dateTime + '+02:00' }, end: { dateTime: e.end.dateTime + '+02:00' } };
 const ctx = vm.createContext({ console: { log: m => logs.push(m) }, JSON, Date: FD,
   PropertiesService: { getScriptProperties: () => ({ getProperty: k => P[k] ?? null, setProperty: (k, v) => { assert.equal(typeof v, 'string'); assert.ok(v.length < 9000); P[k] = v; }, deleteProperty: k => delete P[k], getProperties: () => ({ ...P }) }) },
-  LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) }, Utilities: { getUuid: () => crypto.randomUUID(), formatDate: fmt, parseDate: pd },
+  LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) }, Utilities: { getUuid: () => crypto.randomUUID(), formatDate: fmt, parseDate: (s, tz, f) => { assert.equal(f, 'yyyy-MM-dd HH:mm'); return pd(s, tz); }, DigestAlgorithm: { SHA_256: 1 }, computeDigest: (a, v) => [...createHash('sha256').update(v).digest()].map(b => b > 127 ? b - 256 : b) },
   ContentService: { MimeType: { JSON: 1 }, createTextOutput: t => ({ t, setMimeType() { return this; } }) },
   Calendar: { CalendarList: { list: () => ({ items: [{ id: 'a@b', primary: true }, { id: 'svente', selected: true }, { id: 'nerodomas' }] }) },
     Events: { list(c, o) { assert.ok(!('pageToken' in o) || o.pageToken); assert.notEqual(c, 'nerodomas'); if (o.updatedMin) return { items: Object.values(E).filter(e => e.updated >= o.updatedMin).map(full) };
@@ -110,8 +110,49 @@ assert.equal(quick({ audio: 'QU\nJD' }), 'Įrašyta: Nupirkti pieno'); assert.de
 reset(); post({ op: 'sync', tasks: [W({ cat: 'd' }), W({ id: 'asmen12345', cat: 'a' }), W({ id: 'bekat12345' })] }); assert.deepEqual(['neudarbas1234', 'neuasmen12345', 'neubekat12345'].map(i => E[i].colorId), ['9', '10', undefined]);
 assert.equal(quick({ text: 'Darbui: rytoj paruošti sutartį' }), 'Įrašyta: Paruošti sutartį, rytoj'); assert.equal(Object.values(E).at(-1).colorId, '9');
 
+// 7. Susirinkimai iš „Outlook“ kalendorių
+const ics = (...ev) => ['BEGIN:VCALENDAR', 'VERSION:2.0', 'BEGIN:VTIMEZONE', 'TZID:FLE Standard Time', 'BEGIN:STANDARD', 'DTSTART:16010101T040000', 'RRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=10', 'END:STANDARD', 'END:VTIMEZONE', ...ev.map(e => ['BEGIN:VEVENT', ...(Array.isArray(e) ? e : Object.entries(e).map(([k, v]) => /^DT(START|END)$/.test(k) && !/Z$/.test(v) ? `${k};TZID=FLE Standard Time:${v}` : `${k}:${v}`)), 'BEGIN:VALARM', 'DESCRIPTION:REMINDER', 'TRIGGER:-PT15M', 'END:VALARM', 'END:VEVENT'].join('\r\n')), 'END:VCALENDAR'].join('\r\n');
+const M = (o = {}) => ({ UID: 'u1', SUMMARY: 'Tarybos posėdis', DTSTART: '20261216T100000', DTEND: '20261216T113000', 'X-MICROSOFT-CDO-BUSYSTATUS': 'BUSY', ...o });
+const LF = 'https://outlook.office365.com/owa/calendar/abc@klubas.lt/def/calendar.ics', LT = 'https://outlook.office365.com/owa/calendar/xyz@centras.lt/def/calendar.ics', web = {};
+const F7 = ctx.UrlFetchApp.fetch; ctx.UrlFetchApp.fetch = (u, o) => /^https:\/\/outlook/.test(u) ? { getResponseCode: () => web[u] ? 200 : 404, getContentText: () => web[u] || 'nėra' } : F7(u, o);
+const mt = () => post({ op: 'sync' }).tasks.filter(t => t.src && !t.del).map(t => [t.title, t.date, t.time, t.dur]), one = n => post({ op: 'sync' }).tasks.find(t => t.title === n && !t.del), starts = x => [...ctx.icsSusirinkimai(ics(x), 'Europe/Vilnius', clock, clock + 30 * 864e5)].map(v => fmt(v.s, '', 'yyyy-MM-dd') + ' ' + fmt(v.s, '', 'HH:mm'));
+reset(); assert.match(post({ op: 'darbas', add: 'https://blogas.lt/calendar.ics' }).err, /Outlook/); assert.match(post({ op: 'darbas', add: 'https://outlook.office365.com.blogas.lt/a/calendar.ics' }).err, /Outlook/); assert.match(post({ op: 'darbas', add: LF }).err, /neveikia/); assert.equal(P.darbas, undefined);
+web[LF] = ics(M({ LOCATION: 'Salė 2\\, Telšiai' }), M({ UID: 'u2', SUMMARY: 'Teams pokalbis', DTSTART: '20261217T120000Z', DTEND: '20261217T123000Z', LOCATION: 'Microsoft Teams Meeting', DESCRIPTION: 'Prisijunkite\\n<https://teams.microsoft.com/l/meetup-join/19%3ameeting_A\r\n B%40thread.v2/0?context=%7b%22Tid%22%7d>\\nSlaptas tekstas' }),
+  M({ UID: 'u3', SUMMARY: 'TERMINAS: sumokėti', DTSTART: '20261218T000000', DTEND: '20261219T000000', 'X-MICROSOFT-CDO-BUSYSTATUS': 'FREE' }), M({ UID: 'u4', SUMMARY: 'Canceled: Aptarimas' }), M({ UID: 'u5', SUMMARY: 'Praėjęs', DTSTART: '20261210T100000', DTEND: '20261210T110000' }), M({ UID: 'u6', SUMMARY: 'Tolimas', DTSTART: '20270301T100000', DTEND: '20270301T110000' }), ['UID:u7', 'SUMMARY:Atostogos', 'DTSTART;VALUE=DATE:20261220', 'DTEND;VALUE=DATE:20261222']);
+r = post({ op: 'darbas', add: 'webcal://' + LF.slice(8).replace('.ics', '.html') }); assert.deepEqual(r.darbas.map(x => [x.v, x.n, x.e]), [['klubas.lt', 2, '']]); assert.ok(!JSON.stringify(r).includes('calendar/abc')); assert.ok(!JSON.stringify(post({ op: 'sync' })).includes('calendar/abc'), 'slapta nuoroda programėlei nerodoma');
+assert.deepEqual(mt(), [['Tarybos posėdis', '2026-12-16', '10:00', 90], ['Teams pokalbis', '2026-12-17', '14:00', 30]]);
+let g = one('Teams pokalbis'); assert.equal(g.url, 'https://teams.microsoft.com/l/meetup-join/19%3ameeting_AB%40thread.v2/0?context=%7b%22Tid%22%7d'); assert.equal(g.isig, undefined); assert.ok(!JSON.stringify(P).includes('Slaptas'), 'laiško teksto nesaugo');
+e = E['neu' + one('Tarybos posėdis').id]; assert.deepEqual([e.location, e.colorId, e.transparency, [...e.reminders.overrides].map(x => x.minutes).join()], ['Salė 2, Telšiai', '9', 'opaque', '30,0']); assert.match(E['neu' + g.id].description, /^Prisijungti: https:\/\/teams/);
+w1 = writes; clock += 9e5; tick(); tick(); assert.ok(writes - w1 <= 1, 'be pakeitimų nieko neperrašo'); assert.match(live('dienos0apvalga')?.summary || '', /^$/);
+// perkeltas, pervadintas, atšauktas
+web[LF] = ics(M({ SUMMARY: 'Tarybos posėdis (naujas laikas)', DTSTART: '20261216T150000', DTEND: '20261216T160000' })); clock += 9e5; tick(); assert.deepEqual(mt(), [['Tarybos posėdis (naujas laikas)', '2026-12-16', '15:00', 60]]); assert.equal(live('neu' + g.id), null);
+// nuoroda laikinai neveikia – susirinkimai lieka
+const keep = web[LF]; web[LF] = ''; clock += 9e5; tick(); assert.equal(mt().length, 1); assert.match(post({ op: 'sync' }).darbas[0].e, /neveikia/); web[LF] = keep; clock += 9e5; tick(); assert.equal(post({ op: 'sync' }).darbas[0].e, '');
+// ištrintas programėlėje nebegrįžta, programėlės pakeitimas neprarandamas
+g = one('Tarybos posėdis (naujas laikas)'); clock += 6e4; post({ op: 'sync', tasks: [{ ...g, rem: 60, upd: clock }] }); clock += 9e5; tick(); assert.equal(one(g.title).rem, 60); clock += 6e4; post({ op: 'sync', tasks: [{ ...g, del: 1, upd: clock }] }); clock += 9e5; tick(); assert.equal(mt().length, 0);
+// tas pats susirinkimas abiejuose kalendoriuose – vienas įrašas; jau esantis „Google“ kalendoriuje nedubliuojamas
+web[LF] = web[LT] = ics(M({ UID: 'b1', SUMMARY: 'Bendras' }), M({ UID: 'b2', SUMMARY: 'Jau yra', DTSTART: '20261215T090000', DTEND: '20261215T100000' })); others = [{ id: 'g1', summary: 'Jau yra', status: 'confirmed', ...span('2026-12-15 09:00', '2026-12-15 10:00') }];
+assert.equal(post({ op: 'darbas', add: LT }).darbas.length, 2); assert.deepEqual(mt().map(x => x[0]), ['Bendras']); assert.match(post({ op: 'darbas', add: LT }).err, /jau prijungtas/);
+// praėjęs pažymimas pats, atjungus kalendorių būsimi dingsta
+for (const x of post({ op: 'sync' }).darbas) if (x.v === 'klubas.lt') post({ op: 'darbas', del: x.id }); clock += 9e5; tick(); assert.equal(mt().length, 1, 'lieka iš kito kalendoriaus');
+at('2026-12-16 11:45'); tick(); g = post({ op: 'sync' }).tasks.find(t => t.title === 'Bendras'); assert.equal(g.done, 1); assert.ok(!/Bendras/.test(live('dienos0apvalga')?.summary || '')); assert.equal(live('vel' + g.id), null);
+reset(); web[LT] = ics(M()); post({ op: 'darbas', add: LT }); assert.equal(mt().length, 1); post({ op: 'darbas', del: post({ op: 'sync' }).darbas[0].id }); assert.equal(mt().length, 0); assert.equal(Object.values(E).filter(e => e.status !== 'cancelled' && /^neu/.test(e.id)).length, 0);
+web[LT] = ics(M({ SUMMARY: 'Busy' })); assert.match(post({ op: 'darbas', add: LT }).darbas[0].e, /be pavadinimų/);
+// pasikartojimai
+clock = Date.parse('2026-12-14T08:00:00Z'); const R = (rule, st = '20260105T090000', more = {}) => starts(M({ DTSTART: st, DTEND: st.slice(0, 9) + '100000', RRULE: rule, ...more }));
+assert.deepEqual(R('FREQ=WEEKLY;BYDAY=WE;INTERVAL=2;WKST=MO', '20261202T090000'), ['2026-12-16 09:00', '2026-12-30 09:00', '2027-01-13 09:00']);
+assert.deepEqual(R('FREQ=WEEKLY;BYDAY=TU,TH;UNTIL=20261222T070000Z'), ['2026-12-15 09:00', '2026-12-17 09:00', '2026-12-22 09:00']);
+assert.deepEqual(R('FREQ=WEEKLY;COUNT=3;BYDAY=WE', '20261209T090000').length, 2, 'COUNT skaičiuoja ir praėjusius');
+assert.deepEqual(R('FREQ=MONTHLY;BYDAY=3TH'), ['2026-12-17 09:00']); assert.deepEqual(R('FREQ=MONTHLY;BYDAY=-1FR'), ['2026-12-25 09:00']); assert.deepEqual(R('FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1'), ['2026-12-31 09:00']); assert.deepEqual(R('FREQ=MONTHLY;BYMONTHDAY=5'), ['2027-01-05 09:00']);
+assert.deepEqual(R('FREQ=YEARLY;BYMONTH=12;BYMONTHDAY=20', '20201220T090000'), ['2026-12-20 09:00']); assert.equal(R('FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR', '20261214T150000').length, 22);
+const wk = { UID: 'w', SUMMARY: 'Savaitinis', RRULE: 'FREQ=WEEKLY;BYDAY=MO', DTSTART: '20261207T140000', DTEND: '20261207T150000', 'EXDATE;TZID=FLE Standard Time': '20261221T140000' };
+assert.deepEqual([...ctx.icsSusirinkimai(ics(wk, { UID: 'w', SUMMARY: 'Savaitinis (perkeltas)', 'RECURRENCE-ID;TZID=FLE Standard Time': '20261228T140000', DTSTART: '20261229T160000', DTEND: '20261229T170000' }), 'Europe/Vilnius', clock, clock + 25 * 864e5)].map(v => v.t + ' ' + fmt(v.s, '', 'yyyy-MM-dd')), ['Savaitinis 2026-12-14', 'Savaitinis (perkeltas) 2026-12-29', 'Savaitinis 2027-01-04']);
+assert.deepEqual(starts(['UID:z', 'SUMMARY:Berlynas', 'DTSTART;TZID="W. Europe Standard Time":20261216T100000', 'DTEND;TZID="W. Europe Standard Time":20261216T110000']), ['2026-12-16 11:00']);
+assert.equal(ctx.nuotolineNuoroda('x https://eur03.safelinks.protection.outlook.com/ap/t-59584e83/?url=https%3A%2F%2Fteams.microsoft.com%2Fl%2Fmeetup-join%2Fabc&data=05 y'), 'https://teams.microsoft.com/l/meetup-join/abc'); assert.equal(ctx.nuotolineNuoroda('https://us02web.zoom.us/j/123?pwd=a.'), 'https://us02web.zoom.us/j/123?pwd=a.'); assert.equal(ctx.nuotolineNuoroda('https://teams.microsoft.com.blogas.lt/l/meetup-join/x'), '');
+logs = logs.filter(x => !/Nuoroda/.test(x));
+
 // google-kodas.txt turi būti sudėtas iš naujausių failų
-const src = f => readFileSync(new URL(f, import.meta.url), 'utf8'); assert.equal(src('./google-kodas.txt'), src('./google.js') + '\n/* ---------- parse.js ---------- */\n' + src('./parse.js').replace(/^export /gm, ''), 'paleiskite node sudeti.mjs');
+const src = f => readFileSync(new URL(f, import.meta.url), 'utf8'); assert.equal(src('./google-kodas.txt'), src('./google.js') + '\n' + src('./darbas.js') + '\n/* ---------- parse.js ---------- */\n' + src('./parse.js').replace(/^export /gm, ''), 'paleiskite node sudeti.mjs');
 const ver = [src('./app.js').match(/parse\.js\?v=(\d+)/), src('./index.html').match(/app\.js\?v=(\d+)/), src('./index.html').match(/style\.css\?v=(\d+)/), src('./sw.js').match(/neuz-(\d+)/), ...src('./sw.js').matchAll(/\?v=(\d+)/g)].map(m => m[1]); assert.equal(new Set(ver).size, 1, 'versijos failuose nesutampa');
 assert.deepEqual(logs, []);
 console.log('„Google“ kodo testai gerai');
