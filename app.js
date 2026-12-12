@@ -1,4 +1,4 @@
-import { parse, nextDate, ymd, toDate, addDays, fold, longDay, relDay, setWhen as when, doneSaid, findTask, tickOff } from './parse.js?v=5';
+import { parse, nextDate, ymd, toDate, addDays, fold, longDay, relDay, setWhen as when, doneSaid, findTask, tickOff } from './parse.js?v=6';
 
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids.filter(k => k != null)); return n; };
@@ -116,14 +116,41 @@ function extRow(x) {
   return el('li', { className: 'ext' }, el('span', { className: 'mark' }), a, x.h ? el('span', { className: 'hr', textContent: x.h }) : null);
 }
 const extOn = d => kal.x.filter(x => x.iki ? x.d <= d && d < x.iki : x.d === d && (d !== today() || x.e > Date.now()));
+// Pasikartojančios užduotys: ar ji kartosis ir tą dieną
+const repOn = d => tasks.filter(t => !t.del && !t.done && t.rep && t.date && t.date < d && nextDate(t.date, t.base, t.rep, addDays(d, -1)) === d);
+const countOn = d => tasks.filter(t => !t.del && !t.done && t.date === d).length + repOn(d).length;
+function repRow(t) {
+  const b = el('button', { type: 'button', className: 'open' }, el('span', { textContent: t.title }), el('small', { textContent: `Kartojasi ${REP[t.rep]}` })); b.onclick = () => openEdit(t.id);
+  return el('li', { className: 'ext' }, el('span', { className: 'mark' }), b, t.time ? el('span', { className: 'hr', textContent: t.time }) : null);
+}
+function dayButton(s, name, key) {
+  const c = countOn(s), b = el('button', { type: 'button' }, name ? el('i', { textContent: name }) : null, el('strong', { textContent: toDate(s).getDate() }), el('span', {}, ...Array.from({ length: Math.min(c, 3) }, () => el('u'))));
+  b.setAttribute('aria-pressed', day === s); b.setAttribute('aria-label', `${longDay(s)}, užduočių: ${c}`); b.dataset.k = key + s; if (s === today()) b.setAttribute('aria-current', 'date');
+  return b;
+}
+// Mėnesio kalendorius
+const MONTHN = ['Sausis', 'Vasaris', 'Kovas', 'Balandis', 'Gegužė', 'Birželis', 'Liepa', 'Rugpjūtis', 'Rugsėjis', 'Spalis', 'Lapkritis', 'Gruodis'];
+let month = null;
+function renderMonth() {
+  const y = month.getFullYear(), m = month.getMonth();
+  $('cHead').textContent = `${MONTHN[m]} ${y}`;
+  $('cGrid').replaceChildren(...Array.from({ length: (month.getDay() + 6) % 7 }, () => el('span')), ...Array.from({ length: new Date(y, m + 1, 0).getDate() }, (_, i) => {
+    const s = ymd(new Date(y, m, i + 1)), b = dayButton(s, '', 'm'); b.onclick = () => pickDay(s); return b;
+  }));
+}
+const goMonth = n => { month = new Date(month.getFullYear(), month.getMonth() + n, 1); renderMonth(); };
+function pickDay(s) { day = s === today() ? null : s; view = 'open'; $('cal').close(); render(); scrollTo({ top: 0 }); }
+$('openCal').onclick = () => { const d = toDate(day || today()); month = new Date(d.getFullYear(), d.getMonth(), 1); $('cGoogle').hidden = !cfg.url; renderMonth(); $('cal').showModal(); };
+$('cPrev').onclick = () => goMonth(-1); $('cNext').onclick = () => goMonth(1); $('cClose').onclick = () => $('cal').close(); $('cToday').onclick = () => pickDay(today());
+$('cal').onclick = e => { if (e.target === $('cal')) $('cal').close(); };
 const sortT = (a, b) => (a.date || '9').localeCompare(b.date || '9') || (a.time || '99').localeCompare(b.time || '99') || a.made - b.made;
 
 function render() {
   const focus = document.activeElement?.dataset?.k, live = tasks.filter(t => !t.del), open = live.filter(t => !t.done).sort(sortT), T = today(), shown = day || T;
   // Antraštė
-  $('title').textContent = longDay(shown);
+  $('title').textContent = cap(longDay(shown)); $('openCal').setAttribute('aria-label', `${cap(longDay(shown))}. Atidaryti kalendorių`);
   const dayT = open.filter(t => t.date === shown), late = open.filter(isLate), next = dayT.find(t => t.time && startOf(t) > Date.now());
-  const n = dayT.length, more = extOn(shown).length;
+  const n = dayT.length + (day ? repOn(day).length : 0), more = extOn(shown).length;
   $('sum').textContent = [n ? `${n} ${plural(n, 'užduotis', 'užduotys', 'užduočių')}` : more ? '' : shown === T ? 'Šiandien nieko nesuplanuota' : 'Nieko nesuplanuota', more && `${more} ${plural(more, 'įvykis', 'įvykiai', 'įvykių')} kalendoriuje`, next && shown === T && `artimiausia ${next.time}`, shown === T && late.some(t => t.date < T) && `${late.filter(t => t.date < T).length} iš anksčiau`].filter(Boolean).join(', ');
   // Dienos eiga, 6–24 val.
   const pos = s => { const [h, m] = s.split(':').map(Number); return Math.min(100, Math.max(0, (h + m / 60 - 6) / 18 * 100)) + '%'; };
@@ -131,11 +158,10 @@ function render() {
   for (let h = 6; h <= 24; h += 3) { const i = el('i', { textContent: h }); i.style.left = (h - 6) / 18 * 100 + '%'; line.append(i); }
   for (const t of dayT) if (t.time) { const b = el('button', { type: 'button', title: `${t.time} ${t.title}`, className: startOf(t) < Date.now() ? 'past' : '' }); b.setAttribute('aria-label', b.title); b.style.left = pos(t.time); b.dataset.k = 'l' + t.id; b.onclick = () => openEdit(t.id); line.append(b); }
   if (shown === T) { const b = el('b', { title: 'Dabar' }); b.style.left = pos(hm(new Date())); line.append(b); }
-  // Savaitė
+  // Artimiausios 7 dienos, o kalendoriuje pasirinkus tolimesnę – jos savaitė
+  const from = day && (day < T || day > addDays(T, 6)) ? addDays(day, -(toDate(day).getDay() + 6) % 7) : T;
   $('week').replaceChildren(...Array.from({ length: 7 }, (_, i) => {
-    const s = addDays(T, i), d = toDate(s), c = open.filter(t => t.date === s).length;
-    const b = el('button', { type: 'button' }, el('i', { textContent: DS[d.getDay()], style: '' }), el('strong', { textContent: d.getDate() }), el('span', {}, ...Array.from({ length: Math.min(c, 3) }, () => el('u'))));
-    b.firstChild.style.fontStyle = 'normal'; b.setAttribute('aria-pressed', day === s); b.setAttribute('aria-label', `${longDay(s)}, užduočių: ${c}`); b.dataset.k = 'w' + s;
+    const s = addDays(from, i), b = dayButton(s, DS[toDate(s).getDay()], 'w');
     b.onclick = () => { day = day === s ? null : s; render(); }; return b;
   }));
   // Sąrašas
@@ -143,9 +169,9 @@ function render() {
   const q = fold($('find').value.trim()), list = $('list'), match = t => (!q || fold(t.title).includes(q)) && (!day || t.date === day) && (!cat || t.cat === cat);
   $('cats').hidden = !live.length; for (const b of $('cats').children) b.setAttribute('aria-pressed', (b.dataset.c || null) === cat);
   list.replaceChildren();
-  const group = (name, arr, cls, showDay, ext = []) => {
-    if (!arr.length && !ext.length) return;
-    const rows = [...arr.map(t => [t.time || '99', row(t, showDay)]), ...ext.map(x => [x.h && x.s >= toDate(today()) ? x.h : '0', extRow(x)])].sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
+  const group = (name, arr, cls, showDay, ext = [], reps = []) => {
+    if (!arr.length && !ext.length && !reps.length) return;
+    const rows = [...arr.map(t => [t.time || '99', row(t, showDay)]), ...reps.map(t => [t.time || '99', repRow(t)]), ...ext.map(x => [x.h && x.s >= toDate(today()) ? x.h : '0', extRow(x)])].sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
     list.append(el('h2', { className: cls || '' }, name, arr.length ? el('small', { textContent: arr.length }) : null), el('ul', { className: 't ' + (cls || '') }, ...rows.map(r => r[1])));
   };
   if (view === 'done') {
@@ -158,8 +184,9 @@ function render() {
     const by = new Map(); rest.forEach(t => { const k = t.date || ''; by.set(k, [...(by.get(k) || []), t]); });
     // Kitų kalendoriaus įvykių rodome šiandienos ir rytojaus, o pasirinkus dieną – tos dienos
     const ext = new Map(); if (!cat) for (const d of day ? [day] : [T, addDays(T, 1)]) { const x = extOn(d).filter(x => !q || fold(x.t).includes(q)); if (x.length) { ext.set(d, x); if (!by.has(d)) by.set(d, []); } }
-    for (const k of [...by.keys()].sort((a, b) => (a || '9').localeCompare(b || '9'))) group(k ? cap(relDay(k)) : 'Be datos', by.get(k), '', false, ext.get(k));
-    if (!o.length && !ext.size) {
+    const reps = day ? repOn(day).filter(t => (!q || fold(t.title).includes(q)) && (!cat || t.cat === cat)) : []; if (reps.length && !by.has(day)) by.set(day, []);
+    for (const k of [...by.keys()].sort((a, b) => (a || '9').localeCompare(b || '9'))) group(k ? cap(relDay(k)) : 'Be datos', by.get(k), '', false, ext.get(k), k && k === day ? reps : []);
+    if (!o.length && !ext.size && !reps.length) {
       if (q || day) list.append(el('div', { className: 'empty' }, el('p', { textContent: q ? 'Nieko neradau.' : 'Šiai dienai užduočių nėra.' })));
       else if (cat) list.append(el('div', { className: 'empty' }, el('p', { textContent: `Kategorijoje „${CAT[cat]}“ nieko nelaukia.` })));
       else if (live.length) list.append(el('div', { className: 'empty' }, el('h2', { textContent: 'Viskas padaryta' })));

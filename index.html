@@ -15,7 +15,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600;700&family=Figtree:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 <header>
@@ -24,7 +24,7 @@
     <button id="status" class="chip" type="button"></button>
     <button id="openSet" class="icon" type="button" aria-label="Nustatymai"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg></button>
   </div>
-  <h1 id="title"></h1>
+  <h1><button id="openCal" type="button"><span id="title"></span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 2.8v4M16 2.8v4"/></svg></button></h1>
   <p id="sum"></p>
   <div id="line" class="line" aria-label="Dienos eiga"></div>
   <nav id="week" class="week" aria-label="Savaitė"></nav>
@@ -63,6 +63,13 @@
   <a id="eCal" target="_blank" rel="noopener">Įkelti į „Google“ kalendorių</a>
   <div class="acts"><button id="eDel" class="quiet bad" type="button">Ištrinti</button><span></span><button id="eNo" class="quiet" type="button">Atšaukti</button><button class="main" type="submit">Išsaugoti</button></div>
 </form></dialog>
+
+<dialog id="cal" aria-labelledby="cHead"><div class="pad">
+  <div class="dh"><h2 id="cHead" aria-live="polite"></h2><div class="nav"><button id="cPrev" class="icon" type="button" aria-label="Ankstesnis mėnuo"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><button id="cNext" class="icon" type="button" aria-label="Kitas mėnuo"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button><button id="cClose" class="icon" type="button" aria-label="Uždaryti"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div>
+  <div class="month dow" aria-hidden="true"><span>P</span><span>A</span><span>T</span><span>K</span><span>Pn</span><span>Š</span><span>S</span></div>
+  <div id="cGrid" class="month"></div>
+  <div class="row"><button id="cToday" class="quiet" type="button">Šiandien</button><a id="cGoogle" href="https://calendar.google.com/calendar/r/month" target="_blank" rel="noopener">„Google“ kalendorius</a></div>
+</div></dialog>
 
 <dialog id="set" aria-labelledby="sHead"><div class="pad">
   <div class="dh"><h2 id="sHead">Nustatymai</h2><button id="sClose" class="icon" type="button" aria-label="Uždaryti"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
@@ -114,6 +121,6 @@
 </div></dialog>
 
 <dialog id="ask" aria-labelledby="aHead"><form method="dialog"><h2 id="aHead"></h2><p id="aText"></p><div class="acts"><span></span><button class="quiet" value="no">Ne</button><button class="main" value="yes" id="aYes"></button></div></form></dialog>
-<script type="module" src="app.js?v=5"></script>
+<script type="module" src="app.js?v=6"></script>
 </body>
 </html>
