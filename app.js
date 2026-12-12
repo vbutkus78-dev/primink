@@ -1,4 +1,4 @@
-import { parse, nextDate, ymd, toDate, addDays, fold, longDay, relDay, setWhen as when, doneSaid, findTask, tickOff } from './parse.js';
+import { parse, nextDate, ymd, toDate, addDays, fold, longDay, relDay, setWhen as when, doneSaid, findTask, tickOff } from './parse.js?v=4';
 
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids.filter(k => k != null)); return n; };

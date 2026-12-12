@@ -112,5 +112,6 @@ assert.equal(quick({ text: 'Darbui: rytoj paruošti sutartį' }), 'Įrašyta: Pa
 
 // google-kodas.txt turi būti sudėtas iš naujausių failų
 const src = f => readFileSync(new URL(f, import.meta.url), 'utf8'); assert.equal(src('./google-kodas.txt'), src('./google.js') + '\n/* ---------- parse.js ---------- */\n' + src('./parse.js').replace(/^export /gm, ''), 'paleiskite node sudeti.mjs');
+const ver = [src('./app.js').match(/parse\.js\?v=(\d+)/), src('./index.html').match(/app\.js\?v=(\d+)/), src('./index.html').match(/style\.css\?v=(\d+)/), src('./sw.js').match(/neuz-(\d+)/), ...src('./sw.js').matchAll(/\?v=(\d+)/g)].map(m => m[1]); assert.equal(new Set(ver).size, 1, 'versijos failuose nesutampa');
 assert.deepEqual(logs, []);
 console.log('„Google“ kodo testai gerai');
