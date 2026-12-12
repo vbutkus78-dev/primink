@@ -51,6 +51,8 @@ const stt = p => { tried = []; plan = p; return post({ op: 'stt', audio: 'AA' })
 assert.equal(stt({ 'flash-lite-latest': good }).text, 'Labas'); assert.deepEqual(tried, ['flash-lite-latest']);
 assert.equal(stt({ 'flash-latest': good }).text, 'Labas'); assert.deepEqual(tried, ['flash-lite-latest', 'flash-latest']);
 assert.equal(stt({ '3.6-flash': good }).text, 'Labas'); assert.ok(!tried.includes('3.8-flash-tts'));
+// Brūkšnys reiškia, kad kalbos nebuvo
+assert.equal(stt({ 'flash-lite-latest': [200, { candidates: [{ content: { parts: [{ text: ' - ' }] } }] }] }).text, '');
 assert.match(stt({}).err, /perkrautas/); assert.equal(tried.length, 5);
 assert.match(stt({ 'flash-lite-latest': [400, { error: { message: 'API key not valid' } }] }).err, /not valid/); assert.equal(tried.length, 1);
 
@@ -153,6 +155,6 @@ logs = logs.filter(x => !/Nuoroda/.test(x));
 
 // google-kodas.txt turi būti sudėtas iš naujausių failų
 const src = f => readFileSync(new URL(f, import.meta.url), 'utf8'); assert.equal(src('./google-kodas.txt'), src('./google.js') + '\n' + src('./darbas.js') + '\n/* ---------- parse.js ---------- */\n' + src('./parse.js').replace(/^export /gm, ''), 'paleiskite node sudeti.mjs');
-const ver = [src('./app.js').match(/parse\.js\?v=(\d+)/), src('./index.html').match(/app\.js\?v=(\d+)/), src('./index.html').match(/style\.css\?v=(\d+)/), src('./sw.js').match(/neuz-(\d+)/), ...src('./sw.js').matchAll(/\?v=(\d+)/g)].map(m => m[1]); assert.equal(new Set(ver).size, 1, 'versijos failuose nesutampa');
+const ver = [src('./app.js').match(/parse\.js\?v=(\d+)/), src('./app.js').match(/balsas\.js\?v=(\d+)/), src('./index.html').match(/app\.js\?v=(\d+)/), src('./index.html').match(/style\.css\?v=(\d+)/), src('./sw.js').match(/neuz-(\d+)/), ...src('./sw.js').matchAll(/\?v=(\d+)/g)].map(m => m[1]); assert.equal(new Set(ver).size, 1, 'versijos failuose nesutampa');
 assert.deepEqual(logs, []);
 console.log('„Google“ kodo testai gerai');

@@ -77,6 +77,9 @@ ul.t{list-style:none;margin:0;padding:0}
 #wList{list-style:none;padding:0;margin:8px 0}#wList li{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--rule)}
 #wList b,#wList small{display:block;overflow-wrap:anywhere}#wList small{color:var(--mute)}#wList small.bad{color:var(--bud)}#wList button{flex:none}
 #wHow summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:500}
+#vBox h3,#vBox p,#vBox .row{margin-bottom:10px}
+#vRead{margin:0 0 12px;padding:14px 16px;border-radius:16px;background:var(--soft);font-size:18px;line-height:1.45;font-weight:500}
+#vRead.on{box-shadow:0 0 0 calc(2px + 5px*var(--lvl,0)) var(--sun)}
 .nav{display:flex}.nav .icon:last-child{margin-right:-10px}
 .month{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}#cGrid{grid-auto-rows:50px;min-height:310px;align-content:start}
 .dow span{text-align:center;font-size:14px;font-weight:500;color:var(--mute)}

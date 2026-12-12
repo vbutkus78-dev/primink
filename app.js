@@ -1,4 +1,5 @@
-import { parse, nextDate, ymd, toDate, addDays, fold, longDay, relDay, setWhen as when, doneSaid, findTask, tickOff } from './parse.js?v=6';
+import { parse, nextDate, ymd, toDate, addDays, fold, longDay, relDay, setWhen as when, doneSaid, findTask, tickOff } from './parse.js?v=7';
+import { balsas, tikMano, kiekKalbos } from './balsas.js?v=7';
 
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids.filter(k => k != null)); return n; };
@@ -299,7 +300,7 @@ const noVoice = () => toast(IOS ? 'Šis „iPhone“ lietuviško balso dar nesup
 function listen() {
   if (ear) { ear.stop(); return; }
   $('toast').hidden = true;
-  if (cfg.url && cfg.stt && (IOS || !SR || noSR || !navigator.onLine)) return record();
+  if (cfg.url && cfg.stt && (mano || IOS || !SR || noSR || !navigator.onLine)) return record();
   if (!SR || noSR) return noVoice();
   const r = new SR(); let text = '', err = '', quiet, cancelled = false;
   r.lang = 'lt-LT'; r.interimResults = true; r.continuous = !/Android/.test(navigator.userAgent) && !IOS;
@@ -319,36 +320,67 @@ function listen() {
   ear = { stop: () => r.stop(), cancel: () => { cancelled = true; r.abort(); } };
   try { r.start(); earUI('on'); hush(9000); } catch { ear = null; earUI('off'); noVoice(); }
 }
-async function record() {
+// Įrašo, kol kalbama. Grąžina { wav }, { tuscia } arba { klaida }; nutraukus – nieko
+async function capture(onStart, onLevel, sek) {
   let stream, done = false, cancelled = false;
   ear = { level: 1, stop: () => { done = true; }, cancel: () => { done = cancelled = true; } };
   const ac = new (window.AudioContext || window.webkitAudioContext)();
-  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
-  catch { ear = null; ac.close(); toast('Mikrofonas uždraustas arba nerastas.'); return; }
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, voiceIsolation: true, channelCount: 1 } }); }
+  catch { ac.close(); return { klaida: 'Mikrofonas uždraustas arba nerastas.' }; }
   const rec = new MediaRecorder(stream), bits = [], an = ac.createAnalyser(), buf = new Float32Array(1024);
   an.fftSize = 1024; ac.createMediaStreamSource(stream).connect(an); ac.resume();
   rec.ondataavailable = e => bits.push(e.data);
   const stopped = new Promise(r => { rec.onstop = r; });
-  rec.start(); earUI('on');
-  const t0 = performance.now(); let spoke = 0, last = t0;
+  rec.start(); onStart();
+  const t0 = performance.now(); let last = t0; const loud = [];
   await new Promise(res => { const loop = setInterval(() => {
     an.getFloatTimeDomainData(buf); const v = Math.sqrt(buf.reduce((a, x) => a + x * x, 0) / buf.length), now = performance.now();
-    $('mic').style.setProperty('--lvl', (1 + Math.min(.35, v * 3)).toFixed(2));
-    if (v > .02) { spoke = 1; last = now; }
-    if (done || now - last > (spoke ? 2200 : 8000) || now - t0 > 6e4) { clearInterval(loop); res(); }
+    onLevel(v);
+    // Tylesni už kalbantįjį balsai ir triukšmas fone nebelaiko įrašymo įjungto
+    if (v > .02) { loud.push(v); if (v > .3 * [...loud].sort((a, b) => a - b)[Math.floor(loud.length * .9)]) last = now; }
+    if (done || now - last > (loud.length ? 2200 : 8000) || now - t0 > 6e4) { clearInterval(loop); res(); }
   }, 80); });
   rec.stop(); await stopped; stream.getTracks().forEach(t => t.stop());
-  if (cancelled || !spoke) { ear = null; ac.close(); earUI('off'); if (!cancelled) toast('Nieko neišgirdau. Pabandykite dar kartą.'); return; }
+  try {
+    if (cancelled) return null;
+    if (!loud.length) return { tuscia: 1, klaida: 'Nieko neišgirdau. Pabandykite dar kartą.' };
+    const a = await ac.decodeAudioData(await new Blob(bits, { type: rec.mimeType }).arrayBuffer());
+    const x = await pcm(a, sek); return { x, wav: wav64(x) };
+  } catch { return { klaida: 'Nepavyko apdoroti įrašo. Pabandykite dar kartą.' }; } finally { ac.close(); }
+}
+async function record() {
+  const got = await capture(() => earUI('on'), v => $('mic').style.setProperty('--lvl', (1 + Math.min(.35, v * 3)).toFixed(2)));
+  if (!got?.wav) { ear = null; earUI('off'); if (got) toast(got.klaida); return; }
   earUI('wait');
   // Įrašas pirma išsaugomas, tik tada siunčiamas – dingus ryšiui jis nepražūva
-  let it;
-  try { it = { id: newId(), made: Date.now(), wav: await wav64(await ac.decodeAudioData(await new Blob(bits, { type: rec.mimeType }).arrayBuffer())) }; }
-  catch { ear = null; earUI('off'); toast('Nepavyko apdoroti įrašo. Pabandykite dar kartą.'); return; }
-  finally { ac.close(); }
+  const it = { id: newId(), made: Date.now(), wav: got.wav };
   let safe = true; try { await idb('readwrite', s => s.put(it)); } catch { safe = false; }
   const why = await sendVoice(it, () => { ear = null; earUI('off'); });
   if (why) { ear = null; earUI('off'); await loadKept(); toast(safe ? `${why} Įrašas išsaugotas, bandysiu vėl.` : `${why} Pasakykite dar kartą.`); }
 }
+/* Mano balso pavyzdys: laikomas tik šiame įrenginyje ir niekur nesiunčiamas */
+let mano = null;
+async function loadVoice() { try { const r = await idb('readonly', s => s.get('balsas')); mano = r ? balsas(unwav(r.wav)) : null; } catch { mano = null; } voiceUI(); }
+function voiceUI(state, v = 0) {
+  $('vBox').hidden = !cfg.stt; $('vState').textContent = mano ? 'Jūsų balsas įsimintas šiame įrenginyje. Kitų žmonių kalba nutildoma, kai jų balsas aiškiai skiriasi nuo jūsų.' : 'Įrašykite savo balsą, kad „Primink“ atskirtų jį nuo kitų žmonių ir televizoriaus.';
+  const b = $('vRec'); b.textContent = state === 'on' ? 'Baigiau skaityti' : state === 'wait' ? 'Išsaugau…' : mano ? 'Įrašyti iš naujo' : 'Įrašyti mano balsą'; b.disabled = state === 'wait'; b.className = mano && !state ? 'quiet' : 'main';
+  $('vDel').hidden = !mano || !!state; $('vRead').hidden = !!mano && !state; $('vRead').classList.toggle('on', state === 'on');
+}
+$('vRec').onclick = async () => {
+  if (ear) { ear.stop(); return; }
+  $('vErr').hidden = true; const fail = t => { $('vErr').textContent = t; $('vErr').hidden = false; };
+  const got = await capture(() => voiceUI('on'), v => $('vRead').style.setProperty('--lvl', Math.min(1, v * 6).toFixed(2)), 12);
+  ear = null;
+  if (got?.wav) { voiceUI('wait'); await new Promise(r => setTimeout(r, 30)); }
+  const my = got?.wav && balsas(got.x);
+  if (my && kiekKalbos(my) < 3.5) fail('Jūsų balso girdėjau per mažai. Perskaitykite visą tekstą, telefoną laikydami arčiau.');
+  else if (got?.wav) { try { await idb('readwrite', s => s.put({ id: 'balsas', wav: got.wav })); mano = my; toast('Jūsų balsas įsimintas.'); } catch { fail('Nepavyko išsaugoti balso šiame įrenginyje.'); } }
+  else if (got) fail(got.klaida);
+  voiceUI();
+};
+$('vDel').onclick = async () => { $('vErr').hidden = true; if (!await ask('Ištrinti balso pavyzdį?', '„Primink“ vėl užrašys bet kurio aiškiai kalbančio žmogaus žodžius.', 'Ištrinti')) return; try { await idb('readwrite', s => s.delete('balsas')); } catch { /* saugykla neveikia */ } mano = null; voiceUI(); };
+$('set').addEventListener('close', () => { if ($('vRead').classList.contains('on')) ear?.cancel(); });
+
 /* Išsaugoti, dar neatpažinti balso įrašai */
 const idb = (mode, fn) => new Promise((ok, no) => {
   const o = indexedDB.open('primink', 1);
@@ -358,7 +390,7 @@ const idb = (mode, fn) => new Promise((ok, no) => {
 });
 let kept = [], trying = false;
 async function loadKept() {
-  try { kept = (await idb('readonly', s => s.getAll())).map(({ id, made }) => ({ id, made })).sort((a, b) => a.made - b.made); } catch { kept = []; }
+  try { kept = (await idb('readonly', s => s.getAll())).filter(x => x.id !== 'balsas').map(({ id, made }) => ({ id, made })).sort((a, b) => a.made - b.made); } catch { kept = []; }
   const n = $('kept'); n.hidden = !kept.length;
   n.replaceChildren(...kept.map(k => {
     const d = new Date(k.made), go = el('button', { type: 'button', className: 'main', textContent: 'Bandyti dabar' }), no = el('button', { type: 'button', className: 'quiet bad', textContent: 'Ištrinti' });
@@ -368,10 +400,15 @@ async function loadKept() {
   }));
 }
 // Grąžina nesėkmės priežastį arba nieko
-async function sendVoice(it, done) {
-  let text; try { text = (await call('stt', { audio: it.wav })).text || ''; } catch (e) { return e.hard ? e.message : 'Nėra ryšio su „Google“.'; }
+async function sendVoice(it, done, visi) {
+  // Svetimi balsai nutildomi čia pat, dar prieš siunčiant įrašą
+  let wav = it.wav, mute = 0; if (mano && !visi) try { const r = tikMano(unwav(wav), mano); mute = r.kiti; wav = r.x && (mute ? wav64(r.x) : wav); } catch { /* lieka visas įrašas */ }
+  let text = ''; if (wav) try { text = (await call('stt', { audio: wav })).text || ''; } catch (e) { return e.hard ? e.message : 'Nėra ryšio su „Google“.'; }
   try { await idb('readwrite', s => s.delete(it.id)); } catch { /* saugykla neveikia */ }
-  done?.(); addText(text, new Date(it.made)); return '';
+  done?.();
+  if (mute && !text.trim()) toast('Jūsų balso įraše neatpažinau.', ['Užrašyti vis tiek', async () => { earUI('wait'); const why = await sendVoice(it, null, true); earUI('off'); if (why) toast(why); }]);
+  else addText(text, new Date(it.made));
+  return '';
 }
 async function retryKept(id, loud) {
   if (trying || ear || !kept.length || !cfg.url || !cfg.stt || (!navigator.onLine && !loud)) return;
@@ -385,10 +422,14 @@ async function retryKept(id, loud) {
   };
   await (navigator.locks ? navigator.locks.request('primink-balsas', { ifAvailable: true }, run) : run(true));
 }
-// 16 kHz mono WAV, base64
-async function wav64(a) {
-  const R = 16000, oc = new OfflineAudioContext(1, Math.ceil(a.duration * R), R), s = oc.createBufferSource(); s.buffer = a; s.connect(oc.destination); s.start();
-  const d = (await oc.startRendering()).getChannelData(0), v = new DataView(new ArrayBuffer(44 + d.length * 2)), w = (o, x) => [...x].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+// 16 kHz mono garsas ir jo WAV (base64)
+async function pcm(a, sek = a.duration) {
+  const R = 16000, oc = new OfflineAudioContext(1, Math.ceil(Math.min(a.duration, sek) * R), R), s = oc.createBufferSource(); s.buffer = a; s.connect(oc.destination); s.start();
+  return (await oc.startRendering()).getChannelData(0);
+}
+const unwav = b => { const s = atob(b), u = Uint8Array.from(s, c => c.charCodeAt(0)), v = new DataView(u.buffer), x = new Float32Array((u.length - 44) >> 1); for (let i = 0; i < x.length; i++) x[i] = v.getInt16(44 + i * 2, true) / 32767; return x; };
+function wav64(d) {
+  const R = 16000, v = new DataView(new ArrayBuffer(44 + d.length * 2)), w = (o, x) => [...x].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
   w(0, 'RIFF'); v.setUint32(4, 36 + d.length * 2, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, R, true); v.setUint32(28, R * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, d.length * 2, true);
   d.forEach((x, i) => v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, x)) * 32767, true));
   const u = new Uint8Array(v.buffer); let b = ''; for (let i = 0; i < u.length; i += 32768) b += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(b);
@@ -437,7 +478,7 @@ $('wForm').onsubmit = async e => {
   b.disabled = false; b.textContent = 'Prijungti kalendorių';
 };
 function openSettings() {
-  renderWork(); $('wErr').hidden = true;
+  renderWork(); voiceUI(); $('wErr').hidden = true; $('vErr').hidden = true;
   const on = !!cfg.url; $('sOn').hidden = !on; $('sSetup').hidden = on; $('sErr').hidden = true; $('sDay').value = cfg.day; $('sLead').value = cfg.lead; $('sVel').value = cfg.vel; $('sRytas').value = cfg.rytas;
   $('sTimer').textContent = !on ? 'Pakartotiniai priminimai ir ryto apžvalga veikia prijungus „Google“ kalendorių.' : Date.now() - (cfg.timer || 0) < 72e5 ? 'Ryto apžvalga rodo dienos planą ir neatliktas užduotis. Ją gausite kaip „Google“ kalendoriaus priminimą.' : 'Laikmatis „Google“ kode neveikia, todėl pakartotinių priminimų ir ryto apžvalgos nebus. „Apps Script“ lange patikrinkite „Triggers“.';
   $('qUrl').textContent = 'nuorodą'; $('qKey').textContent = 'raktą';
@@ -477,7 +518,7 @@ $('typed').onsubmit = e => { e.preventDefault(); const i = $('text'); if (!i.val
 addEventListener('keydown', e => { if (e.key === 'Escape' && ear) ear.cancel(); if (e.key.toLowerCase() === 'b' && !e.metaKey && !e.ctrlKey && !e.altKey && !/INPUT|SELECT/.test(document.activeElement.tagName) && !document.querySelector('dialog[open]')) { e.preventDefault(); listen(); } });
 
 /* ---------- Pradžia ---------- */
-render(); checkDue(); queueSync(0); loadKept().then(() => retryKept());
+render(); checkDue(); queueSync(0); loadVoice().then(loadKept).then(() => retryKept());
 navigator.serviceWorker?.register('sw.js').catch(() => {});
 navigator.storage?.persist?.();
 const link = /^#rysys=([\w+/=]+)$/.exec(location.hash);

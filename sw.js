@@ -1,4 +1,4 @@
-const C = 'neuz-6', SHELL = ['./', 'index.html', 'style.css?v=6', 'app.js?v=6', 'parse.js?v=6', 'manifest.webmanifest', 'icon-192.png', 'google-kodas.txt'];
+const C = 'neuz-7', SHELL = ['./', 'index.html', 'style.css?v=7', 'app.js?v=7', 'parse.js?v=7', 'balsas.js?v=7', 'manifest.webmanifest', 'icon-192.png', 'google-kodas.txt'];
 self.addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== C).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 // Pirmiausia tinklas, be ryšio – išsaugota kopija

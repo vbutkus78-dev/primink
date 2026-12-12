@@ -15,7 +15,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600;700&family=Figtree:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 <header>
@@ -79,6 +79,14 @@
     <div class="row"><button id="sLink" class="main" type="button">Kopijuoti nuorodą telefonui</button><button id="sOff" class="quiet bad" type="button">Atjungti</button></div>
     <p class="note">Nuorodą atidarykite savo telefone. Joje yra jūsų raktas, todėl niekam kitam jos nesiųskite.</p>
     <p class="note" id="sVoice"></p>
+    <div id="vBox" hidden>
+    <h3>Mano balsas</h3>
+    <p id="vState"></p>
+    <blockquote id="vRead">„Labas, čia aš. Rytoj devintą valandą primink man paskambinti, o penktadienį po pietų nuvažiuoti į susitikimą ir pasiimti dokumentus.“</blockquote>
+    <p id="vErr" class="err" hidden></p>
+    <div class="row"><button id="vRec" class="main" type="button"></button><button id="vDel" class="quiet bad" type="button">Ištrinti</button></div>
+    <p class="note">Skaitykite tylioje vietoje, savo įprastu balsu. Pavyzdys lieka tik šiame įrenginyje ir niekur nesiunčiamas, todėl kitame įrenginyje jį įrašykite atskirai.</p>
+    </div>
     <h3>Susirinkimai iš darbo pašto</h3>
     <p>Prijunkite „Outlook“ kalendorių, ir jame esantys susirinkimai patys atsiras sąraše bei primins apie save.</p>
     <ul id="wList"></ul>
@@ -121,6 +129,6 @@
 </div></dialog>
 
 <dialog id="ask" aria-labelledby="aHead"><form method="dialog"><h2 id="aHead"></h2><p id="aText"></p><div class="acts"><span></span><button class="quiet" value="no">Ne</button><button class="main" value="yes" id="aYes"></button></div></form></dialog>
-<script type="module" src="app.js?v=6"></script>
+<script type="module" src="app.js?v=7"></script>
 </body>
 </html>

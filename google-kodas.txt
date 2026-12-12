@@ -272,7 +272,7 @@ function atpazinti(audio, mime) {
   if (!key) throw new Error('Nepridėtas GEMINI raktas.');
   var base = 'https://generativelanguage.googleapis.com/v1beta/', opt = { headers: { 'x-goog-api-key': key }, muteHttpExceptions: true };
   var body = { contents: [{ parts: [
-    { text: 'Pažodžiui užrašyk lietuviškai, kas pasakyta įraše. Grąžink tik tekstą, be paaiškinimų. Jei kalbos nėra, negrąžink nieko.' },
+    { text: 'Pažodžiui užrašyk lietuviškai, ką įraše sako arčiausiai mikrofono esantis, aiškiausiai girdimas žmogus. Nepaisyk kitų žmonių pokalbių, televizoriaus, radijo, muzikos ir triukšmo. Grąžink tik tekstą, be paaiškinimų. Jei kalbos nėra, grąžink tik ženklą -' },
     { inline_data: { mime_type: mime || 'audio/wav', data: audio } }] }], generationConfig: { temperature: 0 } };
   function call(model) {
     return UrlFetchApp.fetch(base + model + ':generateContent', { method: 'post', contentType: 'application/json', payload: JSON.stringify(body), headers: opt.headers, muteHttpExceptions: true });
@@ -289,7 +289,7 @@ function atpazinti(audio, mime) {
   }
   if (!d) throw new Error('Balso atpažinimas dabar perkrautas. Pabandykite po minutės.');
   var parts = (((d.candidates || [])[0] || {}).content || {}).parts || [];
-  return parts.filter(function (p) { return !p.thought; }).map(function (p) { return p.text || ''; }).join('').trim();
+  return parts.filter(function (p) { return !p.thought; }).map(function (p) { return p.text || ''; }).join('').trim().replace(/^[\s\-–—.„“"]+$/, '');
 }
 function kitiModeliai(base, opt) {
   var models = JSON.parse(UrlFetchApp.fetch(base + 'models?pageSize=200', opt).getContentText()).models || [];
